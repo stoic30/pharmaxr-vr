@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.8 · 29 Nov 2026';
+const VERSION = 'v0.8.1 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -238,11 +238,21 @@ updaters.add((dt) => {
 // narration: plays assets/narration/<ID>.mp3 if it exists, otherwise timed subtitles
 const audioCache = {};
 let currentAudio = null;
+let audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked) return; audioUnlocked = true;
+  [...Object.keys(CLIPS), ...Object.keys(LINES)].forEach((id) => tryAudio(id).then((a) => { if (!a || a === currentAudio) return; a.muted = true; a.userData = 'priming'; const p = a.play(); const done = () => { if (a.userData === 'priming') { if (a !== currentAudio) { a.pause(); a.currentTime = 0; } a.userData = null; } a.muted = false; }; if (p) p.then(done).catch(done); else done(); }));
+}
+addEventListener('pointerdown', unlockAudio, true); addEventListener('keydown', unlockAudio, true); addEventListener('touchstart', unlockAudio, true);
 function tryAudio(id) {
   if (!(id in audioCache)) {
     audioCache[id] = new Promise((res) => {
-      const a = new Audio(`./assets/narration/${id}.mp3`); a.preload = 'auto';
-      a.oncanplaythrough = () => res(a); a.onerror = () => res(null); setTimeout(() => res(a.readyState >= 2 ? a : null), 6000);
+      const a = new Audio(`./assets/narration/${id}.mp3`); a.preload = 'auto'; let done = false;
+      const ok = () => { if (!done) { done = true; res(a); } };
+      a.addEventListener('loadedmetadata', ok); a.addEventListener('canplay', ok);
+      a.onerror = () => { if (!done) { done = true; res(null); } };
+      setTimeout(ok, 1500);                       // some headset browsers only fetch when play() is called: hand it over anyway
+      try { a.load(); } catch (e) {}
     });
   }
   return audioCache[id];
@@ -255,9 +265,18 @@ async function say(id, pause = 0.35, cues = null) {
   const dur = a && isFinite(a.duration) ? a.duration : Math.max(1.6, text.split(' ').length / 2.6);
   showSub(text, who);
   if (who === 'Patient') PT.talk = a && ENV[id] ? { audio: a, env: ENV[id] } : { fake: true, until: performance.now() / 1000 + dur / speed };
-  if (a) { try { currentAudio?.pause(); a.currentTime = 0; currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
+  if (a) { try { currentAudio?.pause(); a.userData = null; a.muted = false; a.currentTime = 0; a.playbackRate = Math.min(speed, 4); currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
   if (cues) for (const [t, f] of Object.entries(cues)) go((async () => { await wait(Number(t) / speed); try { f(); } catch (e) { console.error(e); } })());
-  try { await wait((dur + pause) / speed); } finally { hideSub(); }
+  const est = Math.max(1.6, text.split(' ').length / 2.6), t0 = performance.now(); let started = false;
+  try {
+    for (;;) {
+      await wait(0.05);
+      if (a && !a.paused && a.currentTime > 0) started = true;
+      if (started) { if (a.ended || a.paused) break; continue; }
+      if (((performance.now() - t0) / 1000) * speed >= (a && isFinite(a.duration) ? a.duration : est)) break;   // no sound: reading time
+    }
+    await wait(pause / speed);
+  } finally { hideSub(); }
 }
 
 
@@ -290,7 +309,7 @@ async function play(id, cues = {}) {
   const a = await tryAudio(id);
   if (my !== epoch) throw CANCEL;                                     // scene changed while the audio was loading
   const dur = a && isFinite(a.duration) ? a.duration : c.dur;
-  if (a) { try { currentAudio?.pause(); a.currentTime = 0; a.playbackRate = Math.min(speed, 4); currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
+  if (a) { try { currentAudio?.pause(); a.userData = null; a.muted = false; a.currentTime = 0; a.playbackRate = Math.min(speed, 4); currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
   if (c.who === 'Patient') PT.talk = a ? { audio: a, env: ENV[id] } : { fake: true, until: performance.now() / 1000 + dur / speed };
   const times = Object.keys(cues).map(Number).sort((x, y) => x - y); let ci = 0, si = -1, t = 0;
   const playing = () => a && !a.paused && !a.ended && a.currentTime > 0;
@@ -1593,7 +1612,7 @@ async function S08better() {
 // ------------------------------------------------------------------ scenes (timed to Sodeeq's recorded narration)
 async function S00() {
   showStage('start'); await fadeIn();
-  go(play('S00'));
+  go((async () => { while (!audioUnlocked) await wait(0.2); await play('S00'); })());      // the welcome waits for the first touch so it is heard
   await waitPress(0);
   currentAudio?.pause(); hideSub();
 }
@@ -1904,7 +1923,7 @@ updaters.add((dt) => {
   const target = head.clone().add(f.clone().multiplyScalar(1.2)).add(left.multiplyScalar(0.62)).add(new THREE.Vector3(0, -0.66, 0));
   navBar.position.lerp(target, 1 - Math.exp(-2 * dt)); navBar.lookAt(head.x, navBar.position.y + 0.25, head.z);
 });
-window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; }, choose: (i) => { answer = i; }, PT, pose: (n) => pose(n) };
+window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; }, choose: (i) => { answer = i; }, audio: () => currentAudio && { t: currentAudio.currentTime, paused: currentAudio.paused, muted: currentAudio.muted, src: currentAudio.src.split('/').pop() }, PT, pose: (n) => pose(n) };
 
 // ------------------------------------------------------------------ input: XR controllers + mouse/keyboard
 const raycaster = new THREE.Raycaster();
@@ -1938,7 +1957,7 @@ const controllers = [0, 1].map((i) => {
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0x66f0e2, transparent: true, opacity: 0.8 }));
   line.scale.z = 3; c.add(line); c.userData.line = line;
   const tipDot = new THREE.Mesh(new THREE.SphereGeometry(0.008), new THREE.MeshBasicMaterial({ color: 0x66f0e2 })); c.add(tipDot); c.userData.dot = tipDot;
-  c.addEventListener('selectstart', () => { c.userData.active = true; controllers.forEach((o) => { if (o !== c) o.userData.active = false; }); press(); });
+  c.addEventListener('selectstart', () => { unlockAudio(); c.userData.active = true; controllers.forEach((o) => { if (o !== c) o.userData.active = false; }); press(); });
   c.addEventListener('squeezestart', () => { lastInput = performance.now(); hostSkip(); });
   c.addEventListener('connected', (e) => { c.userData.hand = e.data.handedness; c.userData.connected = e.data.targetRayMode === 'tracked-pointer'; if (i === 1 || !controllers.some((o) => o.userData.active)) c.userData.active = true; });
   c.addEventListener('disconnected', () => { c.userData.connected = false; });
