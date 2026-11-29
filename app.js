@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.6 · 29 Nov 2026';
+const VERSION = 'v0.6.1 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -19,7 +19,7 @@ const LINES = {
   'S06-N03': 'Now the cell switches on.',
   'S06-N04': 'The sacs carrying the proton pumps move to the secretory membrane and fuse with it.',
   'S06-N05': 'The pumps are now in place to secrete acid.',
-  'S07-N03': 'This is the proton pump, the H+/K+-ATPase.',
+  'S07-N03': 'This is the proton pump, the hydrogen ion, potassium ion ATPase.',
   'S07-N04': 'Hydrogen ions move out of the cell. Potassium moves in.',
   'S07-N05': 'The pump uses ATP to drive this exchange. This is the final step of acid secretion.',
   'S08-N01': 'Now we introduce omeprazole.',
@@ -37,7 +37,7 @@ const LINES = {
   'S10-N01': 'Acid secretion is controlled by several signals that meet on the parietal cell.',
   'S10-N02': 'Omeprazole reduces acid secretion by blocking the proton pump, the final step.',
   'L02-N02': 'Could we simply tighten that ring of muscle? Surgery to do this exists, but it is kept for people whose symptoms continue despite medicine.',
-  'L02-N03': 'For most people, the first step is to make what comes up far less acidic. Then it stops burning, and the oesophagus can heal.',
+  'L02-N03': 'For most people, the first step is to make what comes up far less acidic, so it stops burning, and the oesophagus can heal.',
   'L08-N01': 'Now we know where the acid comes from. Back to our patient. He needs a medicine that lowers how much acid his stomach makes.',
   'L08-N02': 'On the table are three options. Pick up the one you would give him.',
   'L08-A': "An antacid neutralises acid that is already in the stomach. It works fast, but only for a short time, and it doesn't reduce how much acid the cells make. It suits occasional heartburn, not weeks of symptoms like his.",
@@ -238,12 +238,12 @@ function tryAudio(id) {
   if (!(id in audioCache)) {
     audioCache[id] = new Promise((res) => {
       const a = new Audio(`./assets/narration/${id}.mp3`); a.preload = 'auto';
-      a.oncanplaythrough = () => res(a); a.onerror = () => res(null); setTimeout(() => res(null), 2500);
+      a.oncanplaythrough = () => res(a); a.onerror = () => res(null); setTimeout(() => res(a.readyState >= 2 ? a : null), 6000);
     });
   }
   return audioCache[id];
 }
-async function say(id, pause = 0.35) {
+async function say(id, pause = 0.35, cues = null) {
   const text = LINES[id] || id;
   const who = id.includes('-P') ? 'Patient' : '', my = epoch;
   const a = await tryAudio(id);
@@ -252,6 +252,7 @@ async function say(id, pause = 0.35) {
   showSub(text, who);
   if (who === 'Patient') PT.talk = a && ENV[id] ? { audio: a, env: ENV[id] } : { fake: true, until: performance.now() / 1000 + dur / speed };
   if (a) { try { currentAudio?.pause(); a.currentTime = 0; currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
+  if (cues) for (const [t, f] of Object.entries(cues)) go((async () => { await wait(Number(t) / speed); try { f(); } catch (e) { console.error(e); } })());
   try { await wait((dur + pause) / speed); } finally { hideSub(); }
 }
 
@@ -490,7 +491,8 @@ function buildStages() {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = COL.ink; g.font = `800 120px ${UI_FONT}`; g.fillText('PharmaXR', W / 2, 140);
     g.fillStyle = COL.muted; g.font = `500 40px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 230);
-    g.font = `500 32px ${UI_FONT}`; g.fillText('Point at a button and pull the trigger', W / 2, H - 120);
+    g.font = `500 32px ${UI_FONT}`; g.fillText('Point at a button and pull the trigger', W / 2, H - 130);
+    g.font = `500 26px ${UI_FONT}`; g.fillText('In VR: raise your left hand for Back · Replay · Subtitles · squeeze to skip', W / 2, H - 80);
     g.font = `400 26px ${UI_FONT}`; g.fillText('Teaching scenario · simplified for learning · ' + VERSION, W / 2, H - 60);
   }, 1200);
   start.position.set(0, 1.5, -1.6); face(start); stages.start.add(start);
@@ -822,9 +824,8 @@ async function S02() {
     12.2: () => glowPulse([B.torso], 2),
   });
   if (mode === 'full') {
-    await say('L02-N02', 0.4);                                                          // surgery exists, but is kept for when medicines don't work
-    go(tween(S(3), (k) => { B.acidMat.color.setRGB(1 - 0.15 * k, 0.42 + 0.4 * k, 0.0 + 0.6 * k); B.acidMat.emissiveIntensity = 0.7 * (1 - k); }));   // less acidic
-    await say('L02-N03', 0.6);
+    await say('L02-N02', 0.4, { 0.2: () => glowPulse([B.ring], 3), 3.4: () => pin(B.ring, 'Surgery: a later option', { parent: P, dy: -0.13, dx: 0.2, w: 0.3 }) });
+    await say('L02-N03', 0.6, { 3.4: () => go(tween(S(3), (k) => { B.acidMat.color.setRGB(1 - 0.15 * k, 0.42 + 0.4 * k, 0.0 + 0.6 * k); B.acidMat.emissiveIntensity = 0.7 * (1 - k); })) });
   }
   await step(0.3);
 }
@@ -861,7 +862,7 @@ async function S04() {
     43.8: () => { glowPulse([find(B.cut, 'A01b_Tubulovesicles')], 3); pin(A('Tubulovesicles'), 'Tubulovesicles (pumps stored here)', { parent: P, dy: 0.15, dx: -0.25, w: 0.38, group: 'c2' }); },
     49.1: () => { pin(A('Mitochondria'), 'Mitochondria (energy)', { parent: P, dy: 0.1, dx: 0.1, w: 0.26, group: 'c2' }); pin(A('Nucleus'), 'Nucleus', { parent: P, dy: -0.1, dx: -0.15, w: 0.14, group: 'c2' }); },
   });
-  focus('c1', 'c2');
+  focus('c2');
   await step(0.3);
 }
 // S05 (full lesson): the three signals, step by step, in the cell model, every molecule labelled as it acts
@@ -915,8 +916,8 @@ async function S05() {
       go((async () => { await wait(S(2.2)); glowPulse([rec.CCK2, rec.GqCCK2, rec.PLCCCK2], 2); })());
     },
   });
-  if (mode === 'full') await say('L05-N09', 0.5);
-  focus('places', 'h2', 'ca');
+  if (mode === 'full') await say('L05-N09', 0.5, { 0.1: () => focus('places', 'h2'), 3.6: () => glowPulse([...camp, pka].filter(Boolean), 3), 8.1: () => { focus('places', 'ca'); glowPulse([...cas, pkc].filter(Boolean), 3); } });
+  focus('places');
   await step(0.3);
 }
 
@@ -1146,7 +1147,7 @@ async function S08choice() {
     C.setBoard(states[i]);
     await say(lines[i], 0.6);
     updaters.delete(spin);
-    if (i === 2) { tags.forEach((t) => (t.visible = false)); break; }
+    if (i === 2) { tags.forEach((t) => (t.visible = false)); go(scaleTo(C.board, 0.001, S(0.6)).then(() => { C.board.visible = false; C.board.scale.setScalar(1); })); break; }
     await moveTo(g, home, S(1.0)); g.rotation.y = g.userData.homeRot; tint([g], 0.55);
     hint.visible = true; hint.userData.redraw?.();
   }
@@ -1635,6 +1636,20 @@ updaters.add((dt) => {
   if (!navBar.visible) return;
   const head = wpos(camera); const f = new THREE.Vector3(0, 0, -1).applyQuaternion(wquat(camera)); f.y = 0; if (f.lengthSq() < 1e-3) f.set(0, 0, -1); f.normalize();
   const left = new THREE.Vector3(f.z, 0, -f.x);
+  const lh = renderer.xr.isPresenting && typeof controllers !== 'undefined' ? controllers.find((c) => c.userData.connected && c.userData.hand === 'left') : null;
+  const other = lh && controllers.some((c) => c !== lh && c.userData.connected);
+  if (lh && other) {
+    // wrist menu: appears above the left controller only when you raise it into view
+    const hp = wpos(lh), look = new THREE.Vector3(0, 0, -1).applyQuaternion(wquat(camera)), to = hp.clone().sub(head);
+    const inView = to.length() < 0.9 && look.angleTo(to) < 0.6;
+    const k = Math.min(1, dt * 8); navBar.userData.s = (navBar.userData.s ?? 0) + ((inView ? 0.55 : 0) - (navBar.userData.s ?? 0)) * k;
+    navBar.scale.setScalar(Math.max(0.001, navBar.userData.s)); navBar.visible = navBar.userData.s > 0.05;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(wquat(camera));
+    navBar.position.copy(hp).add(new THREE.Vector3(0, 0.1, 0)).add(right.multiplyScalar(-0.09 * navBar.userData.s / 0.55));
+    navBar.lookAt(head);
+    return;
+  }
+  navBar.scale.setScalar(1);
   const target = head.clone().add(f.clone().multiplyScalar(1.2)).add(left.multiplyScalar(0.62)).add(new THREE.Vector3(0, -0.66, 0));
   navBar.position.lerp(target, 1 - Math.exp(-2 * dt)); navBar.lookAt(head.x, navBar.position.y + 0.25, head.z);
 });
@@ -1674,7 +1689,7 @@ const controllers = [0, 1].map((i) => {
   const tipDot = new THREE.Mesh(new THREE.SphereGeometry(0.008), new THREE.MeshBasicMaterial({ color: 0x66f0e2 })); c.add(tipDot); c.userData.dot = tipDot;
   c.addEventListener('selectstart', () => { c.userData.active = true; controllers.forEach((o) => { if (o !== c) o.userData.active = false; }); press(); });
   c.addEventListener('squeezestart', () => { lastInput = performance.now(); hostSkip(); });
-  c.addEventListener('connected', (e) => { c.userData.connected = e.data.targetRayMode === 'tracked-pointer'; if (i === 1 || !controllers.some((o) => o.userData.active)) c.userData.active = true; });
+  c.addEventListener('connected', (e) => { c.userData.hand = e.data.handedness; c.userData.connected = e.data.targetRayMode === 'tracked-pointer'; if (i === 1 || !controllers.some((o) => o.userData.active)) c.userData.active = true; });
   c.addEventListener('disconnected', () => { c.userData.connected = false; });
   return c;
 });
