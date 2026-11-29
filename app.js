@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.2 · 29 Nov 2026 · with narration';
+const VERSION = 'v0.2.1 · 29 Nov 2026 · with narration';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -305,10 +305,19 @@ let clinicAnim = null;
 async function loadAll() {
   const loader = new GLTFLoader(); let done = 0;
   const bar = document.querySelector('#prog i');
-  await Promise.all(ASSETS.map((n) => loader.loadAsync(`./assets/${n}.gltf.json`).then((g) => {
-    T[n] = g.scene; T[n].userData.animations = g.animations;
-    bar.style.width = `${(++done / ASSETS.length) * 100}%`;
-  })));
+  const one = async (n) => {
+    let lastErr = null;
+    for (const ext of ['.glb', '.gltf.json']) {                       // .glb on GitHub Pages; .gltf.json where .glb can't be served
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try { return await loader.loadAsync(`./assets/${n}${ext}`); } catch (e) { lastErr = e; }
+      }
+    }
+    throw new Error(`${n}: ${lastErr?.message || lastErr}`);
+  };
+  // load a few at a time (gentler on the headset's network and memory)
+  const queue = [...ASSETS];
+  const worker = async () => { while (queue.length) { const n = queue.shift(); const g = await one(n); T[n] = g.scene; T[n].userData.animations = g.animations; bar.style.width = `${(++done / ASSETS.length) * 100}%`; } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
 }
 function clone(n) { return T[n].clone(true); }
 
