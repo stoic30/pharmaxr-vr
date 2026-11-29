@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.8.1 · 29 Nov 2026';
+const VERSION = 'v0.8.2 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -540,6 +540,8 @@ let kit, sockets = {}, pumps = [], pumpSockets = [], sacs = [], microvilli, rec 
 let closeUp, closeUpPump, closeUpSlab;
 let mixer = null;
 
+const LOGO_PXR = Object.assign(new Image(), { src: './assets/logo_pharmaxr_dark.png' }), LOGO_BPS = Object.assign(new Image(), { src: './assets/logo_bps_dark.png' });
+let creditsPanel = null;
 function buildStages() {
   for (const n of ['start', 'intro', 'clinic', 'torso', 'gland', 'cutaway', 'villi', 'cell', 'closeUp', 'transport', 'cards', 'credits']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
 
@@ -608,17 +610,20 @@ function buildStages() {
   buildChoice();
   buildJourney();
 
-  // S00 start screen
-  const start = panel(1.0, 0.62, (g, W, H) => {
+  // S00 start screen: PharmaXR logo, title, the two routes, BPS acknowledgement
+  const logo = (img, g, cx, y, h) => { if (img.complete && img.naturalWidth) { const w = (h * img.naturalWidth) / img.naturalHeight; g.drawImage(img, cx - w / 2, y, w, h); } };
+  const start = panel(1.0, 0.72, (g, W, H) => {
     roundRect(g, 0, 0, W, H, 34, COL.panel);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = COL.ink; g.font = `800 120px ${UI_FONT}`; g.fillText('PharmaXR', W / 2, 140);
-    g.fillStyle = COL.muted; g.font = `500 40px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 230);
-    g.font = `500 32px ${UI_FONT}`; g.fillText('Point at a button and pull the trigger', W / 2, H - 130);
-    g.font = `500 26px ${UI_FONT}`; g.fillText('In VR: raise your left hand for Back · Replay · Subtitles · squeeze to skip', W / 2, H - 80);
-    g.font = `400 26px ${UI_FONT}`; g.fillText('Teaching scenario · simplified for learning · ' + VERSION, W / 2, H - 60);
+    logo(LOGO_PXR, g, W / 2, 28, 236);
+    g.fillStyle = COL.ink; g.font = `600 42px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 312);
+    g.fillStyle = COL.muted; g.font = `500 30px ${UI_FONT}`; g.fillText('Point at a button and pull the trigger', W / 2, 640);
+    g.font = `500 25px ${UI_FONT}`; g.fillText('In VR: raise your left hand for Back · Replay · Subtitles · squeeze to skip', W / 2, 682);
+    logo(LOGO_BPS, g, W / 2, 718, 92);
+    g.font = `400 22px ${UI_FONT}`; g.fillText('Teaching scenario · simplified for learning · ' + VERSION, W / 2, H - 22);
   }, 1200);
-  start.position.set(0, 1.5, -1.6); face(start); stages.start.add(start);
+  start.position.set(0, 1.52, -1.6); face(start); stages.start.add(start);
+  for (const im of [LOGO_PXR, LOGO_BPS]) im.addEventListener('load', () => { start.userData.redraw(); creditsPanel?.userData.redraw(); });
   const b1 = button('SHOWCASE · 3 MIN', 0.42, 0.11, () => { mode = 'showcase'; pressed = true; }, 52);
   b1.position.set(-0.23, 1.43, -1.58); face(b1); stages.start.add(b1);
   const b2 = button('FULL LESSON · SELF-PACED', 0.42, 0.11, () => { mode = 'full'; pressed = true; }, 46);
@@ -628,16 +633,17 @@ function buildStages() {
   const card = (txt, x) => { const c = panel(0.52, 0.3, (g, W, H) => { roundRect(g, 0, 0, W, H, 30, COL.panel); g.fillStyle = COL.ink; g.font = `800 62px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; wrapText(g, txt, W / 2, H / 2, W - 80, 74); }, 800); c.position.set(x, 1.6, -1.6); face(c); stages.cards.add(c); };
   card('DIFFERENT SIGNALS. ONE PUMP.', -0.28); card('THE DRUG IS ACTIVATED WHERE ITS TARGET IS.', 0.28);
   // credits (grant agreement 6.1: the acknowledgement statement appears on all public material)
-  const cr = panel(1.1, 0.72, (g, W, H) => {
+  const cr = creditsPanel = panel(1.1, 0.84, (g, W, H) => {
     roundRect(g, 0, 0, W, H, 34, COL.panel); g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = COL.ink; g.font = `800 92px ${UI_FONT}`; g.fillText('PharmaXR', W / 2, 110);
-    g.fillStyle = COL.muted; g.font = `500 36px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 185);
+    logo(LOGO_PXR, g, W / 2, 26, 170);
+    g.fillStyle = COL.muted; g.font = `500 34px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 232);
     const L = [['Created by', 'Sodeeq Adebayo Adeniran, University of Ibadan'], ['Pharmacology supervisor', 'Dr O. Akinola'], ['Narration', 'Sodeeq Adebayo Adeniran'], ['3D patient', 'Microsoft Rocketbox (MIT licence)']];
-    L.forEach(([a, b], i) => { g.fillStyle = COL.muted; g.font = `500 28px ${UI_FONT}`; g.fillText(a, W / 2, 270 + i * 74); g.fillStyle = COL.ink; g.font = `600 34px ${UI_FONT}`; g.fillText(b, W / 2, 304 + i * 74); });
-    g.fillStyle = COL.teal; g.font = `600 34px ${UI_FONT}`; g.fillText('This work was supported by the British Pharmacological Society', W / 2, H - 120);
-    g.fillStyle = COL.muted; g.font = `400 26px ${UI_FONT}`; g.fillText('Teaching prototype · simplified for learning · not yet evaluated · ' + VERSION, W / 2, H - 62);
+    L.forEach(([a, b], i) => { g.fillStyle = COL.muted; g.font = `500 26px ${UI_FONT}`; g.fillText(a, W / 2, 296 + i * 66); g.fillStyle = COL.ink; g.font = `600 32px ${UI_FONT}`; g.fillText(b, W / 2, 328 + i * 66); });
+    logo(LOGO_BPS, g, W / 2, 580, 120);
+    g.fillStyle = COL.teal; g.font = `600 30px ${UI_FONT}`; g.fillText('This work was supported by the British Pharmacological Society', W / 2, 744);
+    g.fillStyle = COL.muted; g.font = `400 24px ${UI_FONT}`; g.fillText('Teaching prototype · simplified for learning · not yet evaluated · ' + VERSION, W / 2, H - 44);
   }, 1400);
-  cr.position.set(0, 1.55, -1.7); face(cr); stages.credits.add(cr);
+  cr.position.set(0, 1.6, -1.7); face(cr); stages.credits.add(cr);
   const resetBtn = button('START AGAIN', 0.36, 0.11, () => { pressed = true; }); resetBtn.position.set(0, 1.08, -1.66); face(resetBtn); stages.credits.add(resetBtn);
 }
 
