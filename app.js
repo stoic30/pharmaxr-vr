@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.2.1 · 29 Nov 2026 · with narration';
+const VERSION = 'v0.3 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -179,19 +179,21 @@ function placeUI(o, x, y, z) { o.position.set(x, y, z); face(o); scene.add(o); r
 
 // subtitles: lazy-follow panel below the eye line (Build Guide: subtitles ON by default)
 let subText = '', subWho = '';
-const subtitle = panel(1.1, 0.2, (g, W, H) => {
+let subsOn = true;
+const subtitle = panel(0.86, 0.13, (g, W, H) => {
   if (!subText) return;
-  roundRect(g, 0, 0, W, H, 26, 'rgba(0,0,0,0.66)');
-  g.fillStyle = '#fff'; g.font = `500 44px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  wrapText(g, (subWho ? subWho + ': ' : '') + subText, W / 2, H / 2, W - 70, 54);
+  roundRect(g, 0, 0, W, H, 22, 'rgba(8,12,16,0.55)');
+  g.fillStyle = '#fff'; g.font = `500 38px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  wrapText(g, (subWho ? subWho + ': ' : '') + subText, W / 2, H / 2, W - 60, 44);
 }, 1100);
 subtitle.renderOrder = 20; subtitle.visible = false; scene.add(subtitle);
 function subTarget() {
   const head = wpos(camera); const f = new THREE.Vector3(0, 0, -1).applyQuaternion(wquat(camera)); f.y = 0;
   if (f.lengthSq() < 1e-3) f.set(0, 0, -1); f.normalize();
-  return head.add(f.multiplyScalar(1.35)).add(new THREE.Vector3(0, -0.42, 0));
+  return head.add(f.multiplyScalar(1.5)).add(new THREE.Vector3(0, -0.62, 0));   // low in the view, out of the action
 }
 function showSub(text, who = '') {
+  if (!subsOn) return;
   subText = text; subWho = who; subtitle.userData.redraw();
   if (!subtitle.visible) { subtitle.position.copy(subTarget()); subtitle.lookAt(wpos(camera)); }
   subtitle.visible = true;
@@ -232,6 +234,8 @@ async function say(id, pause = 0.35) {
 const CLIPS = {
   S00: { dur: 17.6, subs: [[0, 'Welcome to PharmaXR.'], [2.5, 'Take a moment to look around before we begin.'], [5.8, 'Make sure you are comfortable. You can look around naturally.'], [9.1, 'Use your controller to interact with the environment.'], [12.4, 'Take a few seconds to get familiar with the controls.'], [15.4, "When you're ready, let's begin."]] },
   S01_P01: { dur: 5.6, who: 'Patient', subs: [[0, "For some weeks now I've had this burning in my chest, especially after I eat."]] },
+  S01_P02: { dur: 4.2, who: 'Patient', subs: [[0, "It's worse at night when I lie down, and sometimes I taste something sour."]] },
+  S01_N01: { dur: 11.0, subs: [[0, 'Burning behind the breastbone after meals, worse when lying down, with a sour taste.'], [6.2, 'These are typical symptoms of acid reflux, called GORD.']] },
   S01_N02: { dur: 4.6, subs: [[0, "To understand how we treat it, let's follow the acid back to where it's made."]] },
   S06a: { dur: 31.5, subs: [[0, 'Now look at the whole cell: two signalling pathways.'], [4.1, 'Histamine has activated the cAMP pathway.'], [7.0, 'Acetylcholine and gastrin have contributed to the calcium pathway.'], [11.4, 'Different signals, different routes, but they are converging on the same target: the proton pump.'], [17.6, 'Watch closely. This is the key idea: different signals, one goal.'], [23.7, 'Many of them were stored inside the cell, within tubulovesicles.'], [27.9, 'The cell was ready, but it has not yet been activated.']] },
   S06b: { dur: 10.0, subs: [[0, 'Now the cell switches on.'], [2.1, 'The sacs carrying the proton pumps move to the secretory membrane and fuse with it.'], [7.1, 'The pumps are now in place to secrete acid.']] },
@@ -331,7 +335,7 @@ let closeUp, closeUpPump, closeUpSlab;
 let mixer = null;
 
 function buildStages() {
-  for (const n of ['start', 'clinic', 'cell', 'closeUp', 'cards']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
+  for (const n of ['start', 'clinic', 'cell', 'closeUp', 'cards', 'credits']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
 
   // S01 clinic: player spawn at the origin, patient straight ahead
   const clinic = clone('A11_Clinic_Room_Patient'); stages.clinic.add(clinic);
@@ -389,17 +393,30 @@ function buildStages() {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = COL.ink; g.font = `800 120px ${UI_FONT}`; g.fillText('PharmaXR', W / 2, 140);
     g.fillStyle = COL.muted; g.font = `500 40px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 230);
-    g.font = `500 32px ${UI_FONT}`; g.fillText('Point at the button and pull the trigger', W / 2, H - 120);
+    g.font = `500 32px ${UI_FONT}`; g.fillText('Point at a button and pull the trigger', W / 2, H - 120);
     g.font = `400 26px ${UI_FONT}`; g.fillText('Teaching scenario · simplified for learning · ' + VERSION, W / 2, H - 60);
   }, 1200);
   start.position.set(0, 1.5, -1.6); face(start); stages.start.add(start);
-  const startBtn = button('MANCHESTER DEMO', 0.56, 0.12, () => { pressed = true; });
-  startBtn.position.set(0, 1.43, -1.58); face(startBtn); stages.start.add(startBtn);
+  const b1 = button('SHOWCASE · 3 MIN', 0.42, 0.11, () => { mode = 'showcase'; pressed = true; }, 52);
+  b1.position.set(-0.23, 1.43, -1.58); face(b1); stages.start.add(b1);
+  const b2 = button('FULL LESSON · SELF-PACED', 0.42, 0.11, () => { mode = 'full'; pressed = true; }, 46);
+  b2.position.set(0.23, 1.43, -1.58); face(b2); stages.start.add(b2);
 
   // S10 cards
   const card = (txt, x) => { const c = panel(0.52, 0.3, (g, W, H) => { roundRect(g, 0, 0, W, H, 30, COL.panel); g.fillStyle = COL.ink; g.font = `800 62px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; wrapText(g, txt, W / 2, H / 2, W - 80, 74); }, 800); c.position.set(x, 1.6, -1.6); face(c); stages.cards.add(c); };
   card('DIFFERENT SIGNALS. ONE PUMP.', -0.28); card('THE DRUG IS ACTIVATED WHERE ITS TARGET IS.', 0.28);
-  const resetBtn = button('RESET', 0.36, 0.12, () => { pressed = true; }); resetBtn.position.set(0, 1.3, -1.58); face(resetBtn); stages.cards.add(resetBtn);
+  // credits (grant agreement 6.1: the acknowledgement statement appears on all public material)
+  const cr = panel(1.1, 0.72, (g, W, H) => {
+    roundRect(g, 0, 0, W, H, 34, COL.panel); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = COL.ink; g.font = `800 92px ${UI_FONT}`; g.fillText('PharmaXR', W / 2, 110);
+    g.fillStyle = COL.muted; g.font = `500 36px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 185);
+    const L = [['Created by', 'Sodeeq Adebayo Adeniran, University of Ibadan'], ['Pharmacology supervisor', 'Dr O. Akinola'], ['Narration', 'Sodeeq Adebayo Adeniran'], ['3D patient', 'Microsoft Rocketbox (MIT licence)']];
+    L.forEach(([a, b], i) => { g.fillStyle = COL.muted; g.font = `500 28px ${UI_FONT}`; g.fillText(a, W / 2, 270 + i * 74); g.fillStyle = COL.ink; g.font = `600 34px ${UI_FONT}`; g.fillText(b, W / 2, 304 + i * 74); });
+    g.fillStyle = COL.teal; g.font = `600 34px ${UI_FONT}`; g.fillText('This work was supported by the British Pharmacological Society', W / 2, H - 120);
+    g.fillStyle = COL.muted; g.font = `400 26px ${UI_FONT}`; g.fillText('Teaching prototype · simplified for learning · not yet evaluated · ' + VERSION, W / 2, H - 62);
+  }, 1400);
+  cr.position.set(0, 1.55, -1.7); face(cr); stages.credits.add(cr);
+  const resetBtn = button('START AGAIN', 0.36, 0.11, () => { pressed = true; }); resetBtn.position.set(0, 1.08, -1.66); face(resetBtn); stages.credits.add(resetBtn);
 }
 
 function labelAt(text, bg, pos, wm = 0.3, hm = 0.1) {
@@ -448,6 +465,7 @@ function cleanWorld() {
   currentAudio?.pause(); hideSub();
   showStage(null);
   for (const u of [activateBtn, question, gauge, tag, tip]) u.visible = false;
+  if (typeof contBtn !== 'undefined') { contBtn.visible = false; waitingContinue = false; }
   pressed = false; answer = -1; pumpFrozen = true;
   routes = { H2: [], Ca: [] };
 }
@@ -536,6 +554,17 @@ const fadeSphere = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), fadeMat
 const fadeTo = (a, d) => { const f = fadeMat.opacity; return tween(d, (k) => { fadeMat.opacity = f + (a - f) * k; fadeSphere.visible = fadeMat.opacity > 0.001; }); };
 const fadeIn = () => fadeTo(0, 0.6);
 
+let mode = 'showcase', waitingContinue = false;
+const contBtn = button('CONTINUE  ›', 0.3, 0.075, () => { pressed = true; }, 52);
+contBtn.visible = false; contBtn.renderOrder = 21; scene.add(contBtn);
+updaters.add((dt) => { if (!contBtn.visible) return; const t = subTarget().add(new THREE.Vector3(0, -0.12, 0)); contBtn.position.lerp(t, 1 - Math.exp(-3 * dt)); contBtn.lookAt(wpos(camera)); });
+// Full lesson: every beat waits for the learner (trigger anywhere, or the CONTINUE button). Showcase: short pause only.
+async function step(showcasePause = 0.6) {
+  if (mode !== 'full') { await wait(S(showcasePause)); return; }
+  pressed = false; waitingContinue = true;
+  contBtn.position.copy(subTarget().add(new THREE.Vector3(0, -0.12, 0))); contBtn.visible = true;
+  try { while (!pressed) await wait(0.1); } finally { contBtn.visible = false; waitingContinue = false; pressed = false; }
+}
 async function waitPress(auto = 0) { pressed = false; let t = 0; while (!pressed && (!auto || t < auto)) { await wait(0.1); t += 0.1 * speed; } pressed = false; }
 const S = (s) => s / speed;     // scaled seconds
 
@@ -548,8 +577,10 @@ async function S00() {
 }
 async function S01() {
   showStage('clinic'); await fadeIn();
-  await play('S01_P01'); await wait(S(0.5));
-  await play('S01_N02'); await wait(S(0.6));
+  await wait(S(1.2));                                                  // let the learner take in the room first
+  await play('S01_P01'); await wait(S(0.6));
+  if (mode === 'full') { await play('S01_P02'); await wait(S(0.8)); await play('S01_N01'); await step(); }
+  await play('S01_N02'); await step(0.8);
 }
 function glowPulse(objs, times = 2) {
   return go((async () => { for (let i = 0; i < times; i++) { await tintTo(objs, 1, 1.5, S(0.45), 0.12); await tintTo(objs, 1.5, 1, S(0.45)); } })());
@@ -573,6 +604,7 @@ async function S06() {
     },
     23.7: () => glowPulse(sacs, 2),                                    // pumps stored in tubulovesicles
   });
+  await step(0.2);
   hideSub(); await wait(S(4.5));                                       // silent hold (deliberate, Build Guide)
   activateBtn.visible = true; await waitPress(15); activateBtn.visible = false;
   go(tintTo(bg, 0.45, 0.85, S(1.2)));
@@ -585,6 +617,7 @@ async function S06() {
     7.1: () => { setTag('PARIETAL CELL · ACTIVE'); setAcid(0.55); },
   });
   await wait(S(2.2));
+  await step(0.2);
 }
 async function fuseSac(sac, sock, pump, delay) {
   await wait(S(delay));
@@ -602,13 +635,14 @@ async function S07() {
   closeUpView(true); gauge.visible = true; setAcid(0.55, true);
   await fadeIn();
   go(pumpLoop());
-  await play('S07_watchH'); await wait(S(0.3));
+  await wait(S(1.0));
+  await play('S07_watchH'); await wait(S(0.6));
   // Build Guide S07-N03..N05: subtitles until the recordings arrive (assets/narration/S07-N03.mp3 etc. are used automatically)
   await say('S07-N03', 0.3);
   await say('S07-N04', 0.8);
   setAcid(0.85);
   await say('S07-N05', 0.4);
-  await wait(S(5));                                                    // learner points at H+, K+, ATP
+  if (mode === 'full') await step(); else await wait(S(5));            // learner points at H+, K+, ATP
 }
 async function S08() {
   // 1 — in the cell: omeprazole arrives through the blood, crosses the cell and is trapped in the acidic canaliculus
@@ -628,6 +662,7 @@ async function S08() {
     })()),
     16.6: () => glowPulse(drugs, 2),                                   // protonated and trapped in the canaliculus
   });
+  await step(0.3);
 
   // 2 — close-up at the pump: acid activation -> sulfenamide -> covalent (S–S) bond to cysteine -> pump inhibited
   await fadeTo(1, 0.4);
@@ -666,7 +701,8 @@ async function S08() {
     },
     17.5: () => { pumpFrozen = true; morph(closeUpPump, 'Conformation_E2', 0); setAcid(0.2); },   // pump inhibited, acid falls
   });
-  await wait(S(0.4));
+  await wait(S(1.2));
+  await step(0.3);
 
   // 3 — pull-back: the close-up shrinks into its place in the cell; the signals are still on, acid is down
   const pullBack = async () => {
@@ -697,6 +733,7 @@ async function S08() {
     9.4: () => glowPulse(routes.Ca.slice(8, 17), 2),                       // calcium signalling still active
   });
   await wait(S(1.5));
+  await step(0.3);
 }
 async function S09() {
   showStage('cell'); setActive(); lightRoutes(); gauge.visible = true; setAcid(0.85, true); tag.visible = true;
@@ -718,17 +755,20 @@ async function S09() {
   await wait(S(0.8));
   await play('S09_N03');
   await wait(S(1.5));
+  await step(0.3);
 }
 async function S10() {
   showStage('cards'); await fadeIn();
-  lastInput = performance.now();
-  pressed = false;
-  const done = play('S10'); go(done);
-  let finished = false; done.then(() => { finished = true; lastInput = performance.now(); }).catch(() => {});
-  while (!pressed && !(finished && performance.now() - lastInput > 20000 / speed)) await wait(0.1);   // RESET, or 20 s idle after the summary
+  await play('S10');
+  await wait(S(1.5));
+}
+async function S11() {
+  showStage('credits'); await fadeIn();
+  lastInput = performance.now(); pressed = false;
+  while (!pressed && performance.now() - lastInput < 20000 / speed) await wait(0.1);   // START AGAIN, or 20 s idle -> reset
 }
 
-const SCENES = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 The pump', S07], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10]];
+const SCENES = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 The pump', S07], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
 let sceneIndex = 0, lastInput = performance.now();
 const status = document.getElementById('status');
 
@@ -747,7 +787,24 @@ async function run(from) {
 let runId = 0;
 function resetDemo() { cleanWorld(); run(0); }
 function hostSkip() { const next = sceneIndex + 1; if (next >= SCENES.length) return resetDemo(); cleanWorld(); run(next); }
-window.PXR = { scene, stages, THREE, resetDemo, hostSkip, jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; } };
+function goBack() { const prev = Math.max(1, sceneIndex - 1); cleanWorld(); run(prev); }
+function replay() { cleanWorld(); run(Math.max(1, sceneIndex)); }
+function toggleSubs() { subsOn = !subsOn; if (!subsOn) hideSub(); navBar.userData.redrawAll?.(); const b = document.getElementById('subs'); if (b) b.textContent = subsOn ? 'Subtitles: on' : 'Subtitles: off'; }
+// small navigation bar, low and to the left, out of the action
+const navBar = new THREE.Group(); scene.add(navBar);
+{
+  const items = [['‹ BACK', () => goBack()], ['REPLAY', () => replay()], ['SUBTITLES', () => toggleSubs()]];
+  items.forEach(([t, f], i) => { const b = button(t, 0.15, 0.06, f, 64); b.position.set(i * 0.16, 0, 0); navBar.add(b); });
+}
+updaters.add((dt) => {
+  navBar.visible = sceneIndex > 0;
+  if (!navBar.visible) return;
+  const head = wpos(camera); const f = new THREE.Vector3(0, 0, -1).applyQuaternion(wquat(camera)); f.y = 0; if (f.lengthSq() < 1e-3) f.set(0, 0, -1); f.normalize();
+  const left = new THREE.Vector3(f.z, 0, -f.x);
+  const target = head.clone().add(f.clone().multiplyScalar(1.2)).add(left.multiplyScalar(0.62)).add(new THREE.Vector3(0, -0.66, 0));
+  navBar.position.lerp(target, 1 - Math.exp(-2 * dt)); navBar.lookAt(head.x, navBar.position.y + 0.25, head.z);
+});
+window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; } };
 
 // ------------------------------------------------------------------ input: XR controllers + mouse/keyboard
 const raycaster = new THREE.Raycaster();
@@ -770,7 +827,11 @@ function setTip(o) {
   if (tipText !== o.userData.info) { tipText = o.userData.info; tip.userData.redraw(); }
   tip.visible = true; tip.position.copy(wpos(o)).add(new THREE.Vector3(0, 0.15, 0)); tip.lookAt(wpos(camera));
 }
-function press() { if (hovered && hovered.userData.enabled) { lastInput = performance.now(); hovered.userData.onPress(); } }
+function press() {
+  lastInput = performance.now();
+  if (hovered && hovered.userData.enabled) hovered.userData.onPress();
+  else if (waitingContinue) pressed = true;
+}
 
 const controllers = [0, 1].map((i) => {
   const c = renderer.xr.getController(i); rig.add(c);
@@ -795,6 +856,8 @@ canvas.addEventListener('pointerup', () => { dragging = false; if (moved < 6) pr
 addEventListener('keydown', (e) => { if (e.key === 'n' || e.key === 'ArrowRight') hostSkip(); if (e.key === 'r') resetDemo(); if (e.key === ' ' || e.key === 'Enter') press(); });
 document.getElementById('skip').onclick = () => hostSkip();
 document.getElementById('reset').onclick = () => resetDemo();
+document.getElementById('back') && (document.getElementById('back').onclick = () => goBack());
+document.getElementById('subs') && (document.getElementById('subs').onclick = () => toggleSubs());
 
 // VR button
 const vrBtn = document.getElementById('vr');
