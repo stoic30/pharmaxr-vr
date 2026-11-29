@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.6.1 · 29 Nov 2026';
+const VERSION = 'v0.7 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -199,11 +199,15 @@ function placeUI(o, x, y, z) { o.position.set(x, y, z); face(o); scene.add(o); r
 // subtitles: lazy-follow panel below the eye line (Build Guide: subtitles ON by default)
 let subText = '', subWho = '';
 let subsOn = true;
-const subtitle = panel(0.86, 0.13, (g, W, H) => {
+const subtitle = panel(0.86, 0.17, (g, W, H) => {
   if (!subText) return;
-  roundRect(g, 0, 0, W, H, 22, 'rgba(8,12,16,0.55)');
-  g.fillStyle = '#fff'; g.font = `500 38px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  wrapText(g, (subWho ? subWho + ': ' : '') + subText, W / 2, H / 2, W - 60, 44);
+  const pat = subWho === 'Patient';
+  roundRect(g, 0, 0, W, H, 22, 'rgba(8,12,16,0.62)');
+  g.font = `800 24px ${UI_FONT}`; g.textBaseline = 'middle'; g.textAlign = 'center';
+  const chip = pat ? 'PATIENT' : 'NARRATOR', cw = g.measureText(chip).width + 40;
+  roundRect(g, 22, 12, cw, 38, 19, pat ? '#f2994a' : COL.teal); g.fillStyle = '#0b1016'; g.fillText(chip, 22 + cw / 2, 32);
+  g.fillStyle = '#fff'; g.font = `500 38px ${UI_FONT}`;
+  wrapText(g, subText, W / 2, 58 + (H - 58) / 2, W - 60, 44);
 }, 1100);
 subtitle.renderOrder = 20; subtitle.visible = false; scene.add(subtitle);
 // Captions: each scene pins them to a spot ABOVE its action (caption board), so they never cover what the learner watches.
@@ -924,7 +928,7 @@ async function S05() {
 
 
 // ------------------------------------------------------------------ the patient: Microsoft Rocketbox avatar (MIT), seated idles, hand on chest, drinking, lip movement from the recorded voice
-const ENV = {"S01_P01": "0013;WHJOOJXXWVWWXUXWS<?PODDOSSRNPSUO;6:@QS@=MVNE234300039:=BMXXXXQHFFFDACAA79A?96UXUH?:AC8>:3322211115>BJKG:0CVVF<>8EDECNPG:;8<BAAD<43=DIF<9773000000111111111111111000", "S01_P02": "1111<B;B5>BTXXWFKLXD;MTOWXTR?9CQLMLLEDHNMJE=@HLPNJECB?;42111115:@=AF<TPG8=:TQJHBMOM601<2EOH?BE@K@33LC@:CEDB;:>@AC?;76641000000"};
+const ENV = {"S01_P01": "0013;WHJOOJXXWVWWXUXWS<?PODDOSSRNPSUO;6:@QS@=MVNE234300039:=BMXXXXQHFFFDACAA79A?96UXUH?:AC8>:3322211115>BJKG:0CVVF<>8EDECNPG:;8<BAAD<43=DIF<9773000000111111111111111000", "S01_P02": "1111<B;B5>BTXXWFKLXD;MTOWXTR?9CQLMLLEDHNMJE=@HLPNJECB?;42111115:@=AF<TPG8=:TQJHBMOM601<2EOH?BE@K@33LC@:CEDB;:>@AC?;76641000000", "L12-P03": "00027QXWG?97654332222212123NM4BI:@JNRUWXXROH5EE81PXPAIG?>@B?@@<732100011111111111101<XL;80SWOUWNROFBEFE=><;<52URJNPRK=31=D41000000"};
 const PT = { root: null, mixer: null, acts: {}, cur: null, body: null, dict: null, glass: null, talk: null, mood: 'pain', blinkT: 2 };
 const UPPER = /Spine2|Neck|Head|Clavicle|UpperArm|Forearm|Hand|Finger/;
 function buildPatient(old) {
@@ -1243,7 +1247,7 @@ async function S08journey() {
   for (let i = 0; i < 8; i++) { const gr = makeGranule(0.011); gr.position.set(-0.15 + i * 0.043, 0.2, 0.01); M.add(gr); spawned.push(gr); g2.push(gr); go(moveLocal(gr, new THREE.Vector3(gr.position.x, 0.1 + Math.random() * 0.04, 0.01), S(2))); }
   const mols = [];
   const absorb = go((async () => {
-    await wait(S(2.6));
+    await wait(S(3.8));
     pin(g2[2], 'Coating dissolves (less acidic here)', { parent: M, dy: 0.06, w: 0.38, group: 'j4' });
     await tween(S(1.6), (k) => g2.forEach((gr) => { gr.userData.coat.material.opacity = 0.62 * (1 - k); gr.userData.core.scale.setScalar(1 - 0.7 * k); }));
     for (const gr of g2) { for (let j = 0; j < 2; j++) { const m = sized('A09_Omeprazole_Inactive', 0.11, M); m.position.copy(gr.position).add(new THREE.Vector3((j - 0.5) * 0.02, j * 0.03, 0)); m.rotation.z = Math.random() * 3; mols.push(m); } gr.visible = false; }
@@ -1317,10 +1321,11 @@ async function S08daily() {
   pin(fresh[0], 'New pump, not yet blocked', { dy: 0.16, w: 0.32, group: 'd1' });
   await wait(S(1.2));
   focus('places', 'd2');
-  const meal = labelPanel('Meal → pumps switch on', 0.4, 'rgba(242,89,46,0.92)'); meal.position.set(0, 1.85, -2.2); stages.cell.add(meal); spawned.push(meal);
   go((async () => {
-    await wait(S(2.5)); glowPulse(fresh, 3); setAcid(0.45);
-    await wait(S(2.0));
+    await wait(S(4.8));
+    const meal = labelPanel('Meal → pumps switch on', 0.4, 'rgba(242,89,46,0.92)'); meal.position.set(0, 1.85, -2.2); stages.cell.add(meal); spawned.push(meal);
+    await wait(S(1.2)); glowPulse(fresh, 3); setAcid(0.45);
+    await wait(S(1.2));
     for (const p of fresh) { const m = sized('A09_Sulfenamide_Active', 0.16 * cellScale() / 0.45, stages.cell); setWorldPos(m, wpos(vessel)); go((async () => { await movePath(m, [wpos(m), wpos(p).add(new THREE.Vector3(0, 0.15, 0.2)), wpos(p)], S(2.5)); m.visible = false; await tintTo([p], 1, 0.4, S(0.8)); })()); }
     pin(fresh[1], 'Omeprazole blocks it once it is working', { dy: 0.18, w: 0.42, group: 'd2' });
     await wait(S(3.2)); setAcid(0.15);
