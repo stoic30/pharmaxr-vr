@@ -245,6 +245,7 @@ const CLIPS = {
   S01_N02: { dur: 4.6, subs: [[0, "To understand how we treat it, let's follow the acid back to where it's made."]] },
   S06a: { dur: 31.5, subs: [[0, 'Now look at the whole cell: two signalling pathways.'], [4.1, 'Histamine has activated the cAMP pathway.'], [7.0, 'Acetylcholine and gastrin have contributed to the calcium pathway.'], [11.4, 'Different signals, different routes, but they are converging on the same target: the proton pump.'], [17.6, 'Watch closely. This is the key idea: different signals, one goal.'], [23.7, 'Many of them were stored inside the cell, within tubulovesicles.'], [27.9, 'The cell was ready, but it has not yet been activated.']] },
   S06b: { dur: 10.0, subs: [[0, 'Now the cell switches on.'], [2.1, 'The sacs carrying the proton pumps move to the secretory membrane and fuse with it.'], [7.1, 'The pumps are now in place to secrete acid.']] },
+  S07_acid: { dur: 41.9, subs: [[0, "Now let's look at where the protons come from."], [3.4, 'Inside the parietal cell, carbon dioxide combines with water.'], [8.3, 'An enzyme called carbonic anhydrase helps convert them into carbonic acid,'], [13.4, 'which quickly gives rise to hydrogen ions and bicarbonate.'], [17.1, 'Watch the hydrogen ions move toward the proton pump.'], [21.1, 'But the cell must also maintain its electrical and chemical balance.'], [25.5, 'Bicarbonate leaves through the basolateral membrane, while chloride enters.'], [30.5, 'The chloride then moves into the canaliculus.'], [33.4, 'Now watch the canaliculus.'], [35.7, 'Hydrogen ions and chloride ions accumulate here, and the space becomes increasingly acidic.']] },
   S07_watchH: { dur: 4.0, subs: [[0, 'Watch the hydrogen ions move toward the proton pump.']] },
   S08a: { dur: 26.0, subs: [[0, 'Now we introduce omeprazole.'], [2.7, 'Watch what happens after it reaches the parietal cell.'], [6.0, 'Omeprazole can cross cell membranes.'], [8.4, 'But look at where it ends up: the secretory canaliculus is highly acidic.'], [13.6, 'This acidic environment changes the drug.'], [16.6, 'Omeprazole becomes protonated and becomes trapped within the canaliculus.'], [21.5, 'It can no longer freely leave. The drug becomes concentrated here.']] },
   S08b: { dur: 20.0, subs: [[0, 'Now something important happens.'], [2.4, 'Omeprazole is converted into its active sulfenamide form.'], [6.3, 'Watch the structure change.'], [8.1, 'And now look at the proton pump.'], [11.7, 'The activated drug reacts with the cysteine residue on the pump.'], [15.5, 'A covalent bond forms.'], [17.5, 'The pump is inhibited.']] },
@@ -391,7 +392,7 @@ let closeUp, closeUpPump, closeUpSlab;
 let mixer = null;
 
 function buildStages() {
-  for (const n of ['start', 'clinic', 'cell', 'closeUp', 'cards', 'credits']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
+  for (const n of ['start', 'clinic', 'cell', 'closeUp', 'transport', 'cards', 'credits']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
 
   // S01 clinic: player spawn at the origin, patient straight ahead
   const clinic = clone('A11_Clinic_Room_Patient'); stages.clinic.add(clinic);
@@ -448,6 +449,8 @@ function buildStages() {
   closeUpSlab = clone('A03_MembraneSlab_CloseUp'); closeUp.add(closeUpSlab);
   closeUpSlab.scale.set(1, 1, 0.5); closeUpSlab.position.z = -0.75;   // cut edge runs through the pump: side-on cross-section
   addCloseUpLabels();
+
+  buildTransport();
 
   // S00 start screen
   const start = panel(1.0, 0.62, (g, W, H) => {
@@ -583,12 +586,11 @@ function cellBackground() {
 
 // ------------------------------------------------------------------ pump cycle (S07/S08)
 let pumpFrozen = true;
-async function pumpLoop() {
-  const P = closeUpPump;
+async function pumpLoop(P = closeUpPump, parent = closeUp) {
   const hC = find(P, 'A03_Path_H_Cyto'), hL = find(P, 'A03_Path_H_Lumen'), kL = find(P, 'A03_Path_K_Lumen'), kC = find(P, 'A03_Path_K_Cyto'), atpS = find(P, 'A03_ATP_Site');
   const U = up(P), L = 0.35 * wscale(P);
   const ions = [];
-  const ion = (n, pos, info) => { const o = spawn(n, pos, wscale(P), closeUp, { random: false, info }); ions.push(o); return o; };
+  const ion = (n, pos, info) => { const o = spawn(n, pos, wscale(P), parent, { random: false, info }); ions.push(o); return o; };
   const flyAway = (o, dir, dist, dur) => { const from = wpos(o), to = from.clone().add(dir.clone().multiplyScalar(dist)), s0 = o.scale.x; return go(tween(dur, (k) => { setWorldPos(o, from.clone().lerp(to, smooth(k))); if (k > 0.6) o.scale.setScalar(s0 * (1 - (k - 0.6) / 0.4)); }).then(() => o.removeFromParent())); };
   pumpFrozen = false;
   const stopped = () => { if (!pumpFrozen) return false; for (const o of ions) go(scaleTo(o, 0, 0.3)); return true; };
@@ -632,6 +634,97 @@ async function step(showcasePause = 0.6) {
 }
 async function waitPress(auto = 0) { pressed = false; let t = 0; while (!pressed && (!auto || t < auto)) { await wait(0.1); t += 0.1 * speed; } pressed = false; }
 const S = (s) => s / speed;     // scaled seconds
+
+
+// ------------------------------------------------------------------ S07 (full lesson): how the cell makes acid — a molecular cross-section
+// blood side | basolateral membrane (Cl-/HCO3- exchanger) | cytoplasm (carbonic anhydrase) | canalicular membrane (pump, K+ channel, Cl- channel) | canaliculus
+let tp = null;   // references for the transport scene
+function atom(color, r) { return new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshStandardMaterial({ color, roughness: 0.35 })); }
+function molecule(kind) {
+  const g = new THREE.Group();
+  const C = 0x3b4048, O = 0xe8453c, H = 0xf2f2f2;
+  if (kind === 'CO2') { g.add(atom(C, 0.045)); for (const sx of [-1, 1]) { const o = atom(O, 0.042); o.position.x = sx * 0.075; g.add(o); } }
+  if (kind === 'H2O') { const o = atom(O, 0.045); g.add(o); for (const a of [-52, 52]) { const h = atom(H, 0.028); const r = a * Math.PI / 180; h.position.set(Math.sin(r) * 0.06, -Math.cos(r) * 0.06, 0); g.add(h); } }
+  if (kind === 'H2CO3') { g.add(atom(C, 0.045)); [[0, 0.08], [-0.07, -0.04], [0.07, -0.04]].forEach(([x, y], i) => { const o = atom(O, 0.042); o.position.set(x, y, 0); g.add(o); if (i) { const h = atom(H, 0.026); h.position.set(x * 1.75, y * 1.9, 0.01); g.add(h); } }); }
+  return g;
+}
+function channel(color, n = 8, ring = 0.1, len = 0.34) {        // a membrane transporter drawn as a barrel of helices (schematic)
+  const g = new THREE.Group(); const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45 });
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const c = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, len, 6, 12), mat); c.rotation.z = Math.PI / 2; c.position.set(0, Math.cos(a) * ring, Math.sin(a) * ring); g.add(c); }
+  return g;
+}
+function buildTransport() {
+  const T0 = stages.transport; T0.position.set(0, 1.42, -2.25); T0.scale.setScalar(0.62);
+  const mem = (x) => { const m = clone('A03_MembraneSlab_CloseUp'); m.rotation.z = Math.PI / 2; m.scale.set(0.8, 0.8, 0.13); m.position.set(x, 0, 0); T0.add(m); return m; };
+  const baso = mem(-1.05), apical = mem(1.05);
+  const plane = (x, w, color, op) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.3), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })); p.position.set(x, 0, -0.55); T0.add(p); return p; };
+  const blood = plane(-1.85, 1.3, 0x8e1f2b, 0.35), lumen = plane(1.85, 1.3, 0x2a4a5a, 0.35);
+  const pumpT = clone('A03_ProtonPump_HK_ATPase'); pumpT.rotation.z = -Math.PI / 2; pumpT.position.set(1.05, 0, 0); T0.add(pumpT);
+  const ae = channel(0xe08a3a, 12, 0.16, 0.36); ae.position.set(-1.05, 0, 0); T0.add(ae);
+  const kch = channel(0x2ecc71, 6, 0.07, 0.36); kch.position.set(1.05, 0.72, 0.05); T0.add(kch);
+  const clch = channel(0xf4d03f, 6, 0.07, 0.36); clch.position.set(1.05, -0.72, 0.05); T0.add(clch);
+  const ca = clone('A16_CarbonicAnhydrase'); ca.position.set(-0.25, -0.15, 0.05); ca.scale.setScalar(0.9); T0.add(ca);
+  tp = { T0, baso, apical, blood, lumen, pumpT, ae, kch, clch, ca };
+}
+async function S07full() {
+  showStage('transport'); gauge.visible = true; setAcid(0.3, true); setCaption(new THREE.Vector3(0, 2.32, -2.4), 1.0);
+  const T0 = tp.T0, L = (x, y, z = 0.12) => T0.localToWorld(new THREE.Vector3(x, y, z));
+  const lab = (obj, text, o = {}) => pin(obj, text, { parent: T0, w: 0.3, ...o });
+  const put = (kind, x, y, s = 1) => { const m = molecule(kind); T0.add(m); spawned.push(m); m.position.set(x, y, 0.12); m.scale.setScalar(s); return m; };
+  const asset = (n, x, y, s = 1) => { const o = spawn(n, L(x, y), s * wscale(T0), T0, { random: false }); return o; };
+  const travel = (o, pts, dur) => movePath(o, pts.map(([x, y]) => L(x, y)), S(dur));
+  await fadeIn();
+  lab(tp.blood, 'Blood side', { dy: 1.0, dx: 0 }); lab(tp.lumen, 'Canaliculus (stomach side)', { dy: 1.0 });
+  lab(tp.baso, 'Basolateral membrane', { dy: -1.0, w: 0.34 }); lab(tp.apical, 'Canalicular membrane', { dy: -1.0, w: 0.34 });
+  let co2, h2o, h2co3, hs = [], hco3, cl;
+  await play('S07_acid', {
+    3.4: () => {                                                      // CO2 diffuses in from the blood; water is already in the cell
+      co2 = put('CO2', -1.75, 0.25); h2o = put('H2O', 0.2, 0.35);
+      lab(co2, 'CO\u2082', { dy: 0.16, w: 0.14, follow: true }); lab(h2o, 'H\u2082O', { dy: 0.16, w: 0.14, follow: true });
+      go(travel(co2, [[-1.75, 0.25], [-1.05, 0.12], [-0.55, 0.0], [-0.38, -0.05]], 4.2)); go(travel(h2o, [[0.2, 0.35], [-0.05, 0.1], [-0.12, -0.05]], 4.2));
+    },
+    8.3: () => { glowPulse([tp.ca], 3); lab(tp.ca, 'Carbonic anhydrase', { dy: -0.38, w: 0.32 }); },
+    11.8: () => {                                                      // CO2 + H2O -> H2CO3 at the enzyme
+      for (const m of [co2, h2o]) if (m) go(scaleTo(m, 0, S(0.5)));
+      h2co3 = put('H2CO3', -0.25, 0.02, 0.001); go(scaleTo(h2co3, 1, S(0.6)));
+      lab(h2co3, 'H\u2082CO\u2083 (carbonic acid)', { dy: 0.18, w: 0.32, follow: true });
+    },
+    14.0: () => {                                                     // H2CO3 -> H+ + HCO3-
+      if (h2co3) go(scaleTo(h2co3, 0, S(0.4)));
+      const h = asset('A08_Hplus', -0.25, 0.05); hs.push(h); hco3 = asset('A16_HCO3minus', -0.25, 0.0);
+      go(travel(h, [[-0.25, 0.05], [0.0, 0.3]], 1.2)); go(travel(hco3, [[-0.25, 0.0], [-0.45, -0.3]], 1.2));
+      lab(h, 'H\u207a', { dy: 0.14, w: 0.1, follow: true }); lab(hco3, 'HCO\u2083\u207b (bicarbonate)', { dy: 0.15, w: 0.3, follow: true });
+    },
+    17.1: () => { if (hs[0]) go(travel(hs[0], [[0.0, 0.3], [0.45, 0.2], [0.72, 0.05]], 3.0)); },      // H+ to the pump (cytoplasmic side)
+    25.5: () => {                                                     // Cl-/HCO3- exchanger: bicarbonate out, chloride in
+      glowPulse([tp.ae], 2); lab(tp.ae, 'Cl\u207b/HCO\u2083\u207b exchanger', { dy: 0.42, w: 0.34 });
+      if (hco3) go(travel(hco3, [[-0.45, -0.3], [-0.85, -0.05], [-1.05, 0], [-1.6, 0.15]], 3.4));
+      cl = asset('A16_Clminus', -1.7, -0.2); lab(cl, 'Cl\u207b', { dy: 0.14, w: 0.1, follow: true });
+      go(travel(cl, [[-1.7, -0.2], [-1.25, -0.05], [-1.05, 0], [-0.8, -0.2], [-0.2, -0.45]], 4.2));
+    },
+    30.5: () => {                                                     // chloride exits through the Cl- channel into the canaliculus
+      glowPulse([tp.clch], 2); lab(tp.clch, 'Cl\u207b channel', { dy: -0.22, w: 0.2 });
+      if (cl) go(travel(cl, [[-0.2, -0.45], [0.6, -0.68], [1.05, -0.72], [1.55, -0.55]], 3.0));
+    },
+    33.4: () => {                                                     // the pump runs: H+ out, K+ in; K+ returns to the lumen through the K+ channel
+      if (hs[0]) go(scaleTo(hs[0], 0, S(0.4)));
+      lab(tp.pumpT, 'Proton pump', { dy: 0.0, dx: 0, w: 0.22 });
+      lab(tp.kch, 'K\u207a channel', { dy: 0.22, w: 0.2 });
+      go(pumpLoop(tp.pumpT, T0));
+    },
+    35.7: () => {                                                     // H+ and Cl- accumulate in the canaliculus; it becomes acidic (no "HCl" particle is drawn)
+      for (let i = 0; i < 14; i++) { const n = i % 2 ? 'A16_Clminus' : 'A08_Hplus'; const o = asset(n, 1.4 + Math.random() * 0.7, (Math.random() - 0.5) * 1.6, 0.0001); go(scaleTo(o, 1, S(0.6 + i * 0.12))); addFloaty(o, 0.01); }
+      go(tween(S(5), (k) => { tp.lumen.material.color.setRGB(0.16 + 0.7 * k, 0.29 - 0.08 * k, 0.35 - 0.25 * k); }));
+      for (let i = 0; i < 2; i++) { const k = asset('A08_Kplus', 0.7, 0.72 + i * 0.05); go((async () => { await wait(S(1 + i * 1.5)); await travel(k, [[0.7, 0.72], [1.05, 0.72], [1.5, 0.8]], 2.2); })()); }   // K+ recycles to the lumen
+      setAcid(0.85);
+    },
+  });
+  await step(0.3);
+  await say('S07-N03', 0.3);
+  await say('S07-N04', 0.8);
+  await say('S07-N05', 0.4);
+  if (mode === 'full') await step(); else await wait(S(3));
+}
 
 // ------------------------------------------------------------------ scenes (timed to Sodeeq's recorded narration)
 async function S00() {
@@ -891,7 +984,7 @@ async function S11() {
   while (!pressed && performance.now() - lastInput < 20000 / speed) await wait(0.1);   // START AGAIN, or 20 s idle -> reset
 }
 
-const SCENES = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 The pump', S07], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
+const SCENES = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 Making acid', () => (mode === 'full' ? S07full() : S07())], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
 let sceneIndex = 0, lastInput = performance.now();
 const status = document.getElementById('status');
 
