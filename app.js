@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.8.2 · 29 Nov 2026';
+const VERSION = 'v0.9.0 · 30 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -37,28 +37,28 @@ const LINES = {
   'S10-N01': 'Acid secretion is controlled by several signals that meet on the parietal cell.',
   'S10-N02': 'Omeprazole reduces acid secretion by blocking the proton pump, the final step.',
   'L02-N02': 'Could we simply tighten that ring of muscle? Surgery to do this exists, but it is kept for people whose symptoms continue despite medicine.',
-  'L02-N03': 'For most people, the first step is to make what comes up far less acidic, so it stops burning, and the oesophagus can heal.',
+  'L02-N03': 'For most people, the first step is to make what comes up far less acidic, so it stops burning, and the esophagus can heal.',
   'L08-N01': 'Now we know where the acid comes from. Back to our patient. He needs a medicine that lowers how much acid his stomach makes.',
   'L08-N02': 'On the table are three options. Pick up the one you would give him.',
   'L08-A': "An antacid neutralises acid that is already in the stomach. It works fast, but only for a short time, and it doesn't reduce how much acid the cells make. It suits occasional heartburn, not weeks of symptoms like his.",
   'L08-B': 'Famotidine blocks the H2 receptor, so histamine can no longer signal. Acid falls, but acetylcholine and gastrin can still drive the pump. It helps, but it is not the strongest choice for persistent reflux.',
   'L08-C': "Omeprazole blocks the proton pump itself, the final step that all the signals lead to. For persistent reflux like his, a proton pump inhibitor is the usual first choice. Let's give it to him.",
   'L08-N03': 'He takes it with water, about thirty minutes before breakfast, and swallows the capsule whole.',
-  'L09-N01': "Let's follow the capsule. It travels down the oesophagus into the stomach.",
+  'L09-N01': "Let's follow the capsule. It travels down the esophagus into the stomach.",
   'L09-N02': 'Inside the capsule are tiny granules. Omeprazole is destroyed by acid, so each granule has an enteric coating that protects it in the stomach.',
   'L09-N03': 'In the small intestine, where it is less acidic, the coating dissolves and omeprazole is absorbed into the blood.',
   'L09-N04': 'The blood takes it first to the liver, where some of it is broken down, mainly by an enzyme called CYP2C19. The rest travels on in the circulation.',
   'L09-N05': 'The blood carries omeprazole to the stomach wall, where it enters the parietal cell.',
   'L11-N01': 'Omeprazole leaves the blood within about an hour, yet its effect lasts much longer. The pumps it has bonded to stay blocked, and acid returns only as the cell makes new ones.',
   'L11-N02': 'It can only block pumps that are working. That is why it is taken before a meal, when food switches the pumps on.',
-  'L12-N01': 'Over the next few days, his symptoms ease. Reflux can still happen, but what comes up is far less acidic, so the oesophagus can heal.',
+  'L12-N01': 'Over the next few days, his symptoms ease. Reflux can still happen, but what comes up is far less acidic, so the esophagus can heal.',
   'L12-P03': "It's much better now. The burning has stopped.",
   'L05-N09': 'Two messengers now carry the message inside the cell: cAMP, which switches on PKA, and calcium, which works with PKC.',
 };
 
 // ------------------------------------------------------------------ renderer, scene, player
 const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); renderer.localClippingEnabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -285,7 +285,7 @@ const CLIPS = {
   S00: { dur: 17.6, subs: [[0, 'Welcome to PharmaXR.'], [2.5, 'Take a moment to look around before we begin.'], [5.8, 'Make sure you are comfortable. You can look around naturally.'], [9.1, 'Use your controller to interact with the environment.'], [12.4, 'Take a few seconds to get familiar with the controls.'], [15.4, "When you're ready, let's begin."]] },
   S01_P01: { dur: 5.6, who: 'Patient', subs: [[0, "For some weeks now I've had this burning in my chest, especially after I eat."]] },
   S01_P02: { dur: 4.2, who: 'Patient', subs: [[0, "It's worse at night when I lie down, and sometimes I taste something sour."]] },
-  S01_N01: { dur: 11.0, subs: [[0, 'Burning behind the breastbone after meals, worse when lying down, with a sour taste.'], [6.2, 'These are typical symptoms of acid reflux, called GORD.']] },
+  S01_N01: { dur: 11.0, subs: [[0, 'Burning behind the breastbone after meals, worse when lying down, with a sour taste.'], [6.2, 'These are typical symptoms of acid reflux, called GERD.']] },
   S01_N02: { dur: 4.6, subs: [[0, "To understand how we treat it, let's follow the acid back to where it's made."]] },
   S06a: { dur: 31.5, subs: [[0, 'Now look at the whole cell: two signalling pathways.'], [4.1, 'Histamine has activated the cAMP pathway.'], [7.0, 'Acetylcholine and gastrin have contributed to the calcium pathway.'], [11.4, 'Different signals, different routes, but they are converging on the same target: the proton pump.'], [17.6, 'Watch closely. This is the key idea: different signals, one goal.'], [23.7, 'Many of them were stored inside the cell, within tubulovesicles.'], [27.9, 'The cell was ready, but it has not yet been activated.']] },
   S06b: { dur: 10.0, subs: [[0, 'Now the cell switches on.'], [2.1, 'The sacs carrying the proton pumps move to the secretory membrane and fuse with it.'], [7.1, 'The pumps are now in place to secrete acid.']] },
@@ -607,6 +607,7 @@ function buildStages() {
 
   buildTransport();
   buildBody();
+  buildGut();
   buildChoice();
   buildJourney();
 
@@ -921,6 +922,66 @@ function buildBody() {
   const cut = clone('A01b_ParietalCell_Cutaway'); cut.scale.setScalar(0.56); cut.position.set(0.05, 1.22, -1.7); cut.rotation.y = -Math.PI / 4; stages.cutaway.add(cut);
   bodyRef = { torso, ring, oeso, acid, acidMat, lesP, stomP, gland, cut };
 }
+// ---------- the gut, measured from the model itself: esophagus centre line, stomach lumen, acid pool, LES muscle band, reflux column
+let GUT = null;
+function buildGut() {
+  const T = bodyRef.torso, st = find(T, 'A12_Oesophagus_Stomach'); if (!st?.geometry) return;
+  T.updateMatrixWorld(true);
+  const toT = (o) => T.worldToLocal(wpos(o));
+  const pa = st.geometry.attributes.position, V = [];
+  for (let i = 0; i < pa.count; i++) V.push(new THREE.Vector3().fromBufferAttribute(pa, i));
+  const les = toT(find(T, 'A12_Anchor_LowerOesophagus')), topY = Math.max(...V.map((v) => v.y));
+  // centre line of the esophagus, slice by slice from the top down to just below the sphincter
+  const line = [], radii = []; let prev = null;
+  for (let k = 0; k <= 18; k++) {
+    const y = topY - 0.004 - (k * (topY - 0.004 - (les.y - 0.014))) / 18;
+    let sl = V.filter((v) => Math.abs(v.y - y) < 0.004);
+    if (prev) sl = sl.filter((v) => Math.hypot(v.x - prev.x, v.z - prev.z) < 0.028);
+    if (sl.length < 4) continue;
+    const c = sl.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(1 / sl.length); c.y = y;
+    radii.push(sl.reduce((a, v) => a + Math.hypot(v.x - c.x, v.z - c.z), 0) / sl.length); line.push(c); prev = c;
+  }
+  const r = radii.slice(0, -3).reduce((a, b) => a + b, 0) / Math.max(1, radii.length - 3);
+  const below = V.filter((v) => v.y < les.y - 0.035), sc = below.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(1 / below.length);
+  const minY = Math.min(...below.map((v) => v.y)), level = minY + (les.y - minY) * 0.42;
+  const curve = new THREE.CatmullRomCurve3(line);
+  // acid pool: the stomach's own shape, slightly smaller, filled up to a level (clipped) — the acid really sits inside the stomach
+  const g = st.geometry.clone(); g.translate(-sc.x, -sc.y, -sc.z); g.scale(0.9, 0.9, 0.9); g.translate(sc.x, sc.y, sc.z);
+  const plane = new THREE.Plane();
+  const acidMat = new THREE.MeshPhysicalMaterial({ color: 0xff6a00, emissive: 0xff4a00, emissiveIntensity: 0.35, roughness: 0.15, transmission: 0, transparent: true, opacity: 0.62, side: THREE.DoubleSide, clippingPlanes: [plane], depthWrite: false });
+  const pool = new THREE.Mesh(g, acidMat); pool.visible = false; pool.renderOrder = 3; T.add(pool);
+  // the surface of the liquid
+  const surfPts = V.filter((v) => Math.abs(v.y - level) < 0.004 && v.y < les.y - 0.02);
+  let surf = null, surfC = null;
+  if (surfPts.length > 6) {
+    const cx = surfPts.reduce((a, v) => a + v.x, 0) / surfPts.length, cz = surfPts.reduce((a, v) => a + v.z, 0) / surfPts.length;
+    surfC = new THREE.Vector3(cx, level, cz);
+    const rx = Math.max(...surfPts.map((v) => Math.abs(v.x - cx))) * 0.88, rz = Math.max(...surfPts.map((v) => Math.abs(v.z - cz))) * 0.88;
+    surf = new THREE.Mesh(new THREE.CircleGeometry(1, 48), acidMat.clone()); surf.material.clippingPlanes = []; surf.material.opacity = 0.5;
+    surf.rotation.x = -Math.PI / 2; surf.scale.set(rx, rz, 1); surf.position.set(cx, level, cz); surf.visible = false; T.add(surf);
+  }
+  // lower esophageal sphincter: a thickened band of smooth muscle in the wall where the esophagus meets the stomach
+  const n = line.length, bandPts = line.slice(Math.max(0, n - 5));
+  const band = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bandPts), 24, r * 1.32, 28, false), new THREE.MeshStandardMaterial({ color: 0xb4453c, roughness: 0.55, emissive: 0x2a0806, transparent: true, opacity: 0.92 }));
+  band.visible = false; T.add(band);
+  const bandC = bandPts.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(1 / bandPts.length);
+  // refluxed acid inside the esophagus (drawn up from the stomach as it happens)
+  const up = new THREE.CatmullRomCurve3([...line].reverse());
+  const colGeo = new THREE.TubeGeometry(up, 60, r * 0.62, 12, false); colGeo.setDrawRange(0, 0);
+  const column = new THREE.Mesh(colGeo, new THREE.MeshPhysicalMaterial({ color: 0xff6a00, emissive: 0xff4a00, emissiveIntensity: 0.5, transparent: true, opacity: 0.75, depthWrite: false }));
+  column.renderOrder = 4; column.visible = false; T.add(column);
+  // irritated lining (the burning)
+  const lining = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line.slice(0, Math.max(2, n - 3))), 48, r * 1.04, 20, false), new THREE.MeshStandardMaterial({ color: 0xff3b1f, emissive: 0xff2a00, emissiveIntensity: 0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  lining.visible = false; T.add(lining);
+  const marker = (p) => { const o = new THREE.Object3D(); o.position.copy(p); T.add(o); return o; };
+  GUT = { T, line, curve, r, les, sc, level, pool, surf, plane, acidMat, band, bandC: marker(bandC), column, colGeo, lining, stomachC: marker(surfC ? surfC.clone().setY(level - 0.012) : sc.clone()), esoMid: marker(line[Math.floor(n * 0.35)] || les), mouth: marker(line[0]) };
+  // keep the liquid's clipping plane level with the model as the scene glides and zooms
+  updaters.add(() => { if (!pool.visible) return; const p0 = T.localToWorld(new THREE.Vector3(sc.x, level, sc.z)), p1 = T.localToWorld(new THREE.Vector3(sc.x, level + 1, sc.z)); plane.setFromNormalAndCoplanarPoint(p0.clone().sub(p1).normalize(), p0); });
+}
+function showAcid(on) { if (!GUT) return; GUT.pool.visible = on; if (GUT.surf) GUT.surf.visible = on; }
+function setAcidColour(k) { if (!GUT) return; const c = new THREE.Color(0xff6a00).lerp(new THREE.Color(0xd9e6a8), k); for (const m of [GUT.acidMat, GUT.surf?.material, GUT.column.material]) if (m) { m.color.copy(c); m.emissiveIntensity = 0.45 * (1 - k); } }
+async function refluxUp(dur = 2.6, frac = 0.75) { const G = GUT; G.column.visible = true; const total = G.colGeo.index.count; await tween(S(dur), (k) => G.colGeo.setDrawRange(0, Math.floor((total * frac * smooth(k)) / 6) * 6)); }
+
 async function zoomInto(focus, fromStage, toStage, dur = 4.5) {
   // "fly into" a structure: the current level swells past the learner around the focus point while the next level grows out of it.
   // The learner never moves; motion is slow and centred (comfort).
@@ -935,35 +996,38 @@ async function zoomInto(focus, fromStage, toStage, dur = 4.5) {
   fromStage.visible = false; toStage.position.copy(p1); toStage.scale.setScalar(s1);
 }
 async function S02() {
-  showStage('torso'); const B = bodyRef;
-  setCaption(new THREE.Vector3(0, 1.78, -1.0), 0.8);
-  B.acidMat.color.set(0xff6a00); B.acidMat.emissiveIntensity = 0.7;
+  showStage('torso'); const B = bodyRef, G = GUT, P = stages.torso, J = journey;
+  const TA = new THREE.Vector3(0, 1.28, -0.95);
+  setCaption(new THREE.Vector3(0, 1.84, -1.15), 0.8);
+  resetJourneyLooks(); showCirculation(false); B.acid.forEach((m) => (m.visible = false)); B.ring.visible = false; B.oeso.visible = false;
+  go(seeThrough(J.liver, 0.18, 0.01));
+  setAcidColour(0); showAcid(true); G.band.visible = true; G.colGeo.setDrawRange(0, 0); G.column.visible = false;
+  go(seeThrough(J.stomach, 0.3, 0.01)); go(seeThrough(J.ghost, 0.08, 0.01));
+  frameTo(P, wpos(G.bandC).lerp(wpos(G.stomachC), 0.45), 1.7, 0, TA);
   await fadeIn();
-  const P = stages.torso;
-  pin(B.ring, 'Lower oesophageal sphincter', { parent: P, dy: -0.07, dx: -0.2, w: 0.26 });
-  const top = new THREE.Object3D(); P.add(top); spawned.push(top); top.position.copy(B.lesP).add(new THREE.Vector3(0, 0.17, 0));
-  pin(top, 'Oesophagus (food pipe)', { parent: P, dy: 0.04, dx: -0.2, w: 0.24 });
-  const st = new THREE.Object3D(); P.add(st); spawned.push(st); st.position.copy(B.stomP);
-  pin(st, 'Stomach', { parent: P, dy: -0.05, dx: 0.2, w: 0.14 });
+  pin(G.esoMid, 'Esophagus (food pipe)', { parent: P, dy: 0.05, dx: -0.16, w: 0.26, group: 'r1' });
+  pin(G.stomachC, 'Stomach (with its acid)', { parent: P, dy: -0.08, dx: 0.18, w: 0.3, group: 'r1' }); focus('r1');
   await play('S02_reflux', {
-    0.1: () => glowPulse([B.ring], 3),                                                   // the ring of muscle normally keeps contents down
-    4.5: () => {                                                                         // reflux: acid moves up past the sphincter
-      go(scaleTo(B.ring, 1.5, S(1.0)));
-      B.acid.forEach((m, i) => { if (i % 2) return; const x = (Math.random() - 0.5) * 0.02, z = (Math.random() - 0.5) * 0.02;
-        go((async () => { await wait(S(i * 0.05)); await movePath(m, [wpos(m), B.lesP.clone().add(new THREE.Vector3(x, -0.01, z)), B.lesP.clone().add(new THREE.Vector3(x, 0.02 + Math.random() * 0.07, z))], S(2.4)); })()); });
-      pin(B.oeso, 'Acid in the oesophagus', { parent: P, dy: 0.0, dx: 0.22, w: 0.26 });
+    0.1: () => { focus('r1', 'r2'); go(frameTo(P, wpos(G.bandC), 3.0, 2.6, TA)); glowPulse([G.band], 3); pin(G.bandC, 'Lower esophageal sphincter: a ring of muscle in the wall', { parent: P, dy: -0.07, dx: -0.2, w: 0.5, group: 'r2' }); },
+    3.8: () => {                                                                         // in reflux the sphincter relaxes and acid moves up
+      focus('r2', 'r3');
+      go(tween(S(1.2), (k) => { G.band.material.opacity = 0.92 - 0.45 * k; G.band.scale.setScalar(1); }));
+      go(refluxUp(3.0, 0.8));
+      go(frameTo(P, wpos(G.bandC).lerp(wpos(G.esoMid), 0.5), 2.6, 3.2, TA));
+      go((async () => { await wait(S(1.6)); pin(G.esoMid, 'Acid moving up into the esophagus', { parent: P, dy: 0.06, dx: 0.2, w: 0.42, group: 'r3' }); })());
     },
-    9.2: () => { B.oeso.material.opacity = 0.35; go(tween(S(2), (k) => { B.oeso.material.emissiveIntensity = 0.8 * Math.sin(k * Math.PI * 3) ** 2; })); },   // the burning
-    12.2: () => glowPulse([B.torso], 2),
+    9.2: () => { G.lining.visible = true; go(tween(S(2.4), (k) => { G.lining.material.opacity = 0.45 * Math.min(1, k * 3); G.lining.material.emissiveIntensity = 0.9 * Math.sin(k * Math.PI * 3) ** 2; })); },   // the burning
+    12.2: () => { focus('r1'); go(frameTo(P, wpos(G.bandC).lerp(wpos(G.stomachC), 0.45), 1.7, 2.4, TA)); glowPulse([J.stomach], 2); },
   });
   if (mode === 'full') {
-    await say('L02-N02', 0.4, { 0.2: () => glowPulse([B.ring], 3), 3.4: () => pin(B.ring, 'Surgery: a later option', { parent: P, dy: -0.13, dx: 0.2, w: 0.3 }) });
-    await say('L02-N03', 0.6, { 3.4: () => go(tween(S(3), (k) => { B.acidMat.color.setRGB(1 - 0.15 * k, 0.42 + 0.4 * k, 0.0 + 0.6 * k); B.acidMat.emissiveIntensity = 0.7 * (1 - k); })) });
+    await say('L02-N02', 0.4, { 0.2: () => { G.band.material.opacity = 0.92; glowPulse([G.band], 3); }, 3.4: () => pin(G.bandC, 'Surgery: a later option', { parent: P, dy: -0.12, dx: 0.2, w: 0.3, group: 'r1' }) });
+    await say('L02-N03', 0.6, { 3.4: () => go(tween(S(3), (k) => setAcidColour(k))), 4.2: () => pin(G.stomachC, 'Far less acidic', { parent: P, dy: 0.06, dx: -0.2, w: 0.22, group: 'r1' }) });
   }
   await step(0.3);
 }
 async function S03() {
   showStage('torso'); const B = bodyRef; setCaption(new THREE.Vector3(0, 1.78, -1.0), 0.8);
+  showCirculation(false); B.acid.forEach((m) => (m.visible = false)); B.ring.visible = false; B.oeso.visible = false; GUT.band.visible = true;
   await fadeIn();
   await play('S03_descent', {
     2.6: () => go((async () => { setCaption(new THREE.Vector3(0, 2.05, -2.2), 1.0); await zoomInto(B.stomP.clone(), stages.torso, stages.gland, 4.2); pin(B.gland, 'Gastric gland (stomach wall)', { parent: stages.gland, dy: 0.95, w: 0.36 }); })()),
@@ -1377,7 +1441,7 @@ const BL = (x, y, z) => new THREE.Vector3(x, z, -y);       // Blender torso coor
 function buildJourney() {
   const B = bodyRef, T = B.torso;
   ['A12_PortalVein', 'A12_HepaticVein_IVC', 'A12_GastricArtery'].forEach((n) => { const o = find(T, n); if (o) o.visible = false; });
-  const heart = clone('A12b_Heart'); T.add(heart);
+  const heart = clone('A12b_Heart'); T.add(heart); heart.position.y += 0.035;
   const vein = new THREE.MeshPhysicalMaterial({ color: 0x3d50a6, roughness: 0.35, clearcoat: 0.5, transparent: true, opacity: 0.7, depthWrite: false });
   const portal = new THREE.MeshPhysicalMaterial({ color: 0x5b4aa5, roughness: 0.35, clearcoat: 0.5, transparent: true, opacity: 0.7, depthWrite: false });
   const artery = new THREE.MeshPhysicalMaterial({ color: 0xb3261e, roughness: 0.35, clearcoat: 0.5, transparent: true, opacity: 0.7, depthWrite: false });
@@ -1388,8 +1452,8 @@ function buildJourney() {
   vessel('mes3', [[1.90, -0.03, 0.86], [1.90, -0.015, 0.93], [1.895, 0.0, 1.0]], 0.0028, portal);
   vessel('portal', [[1.895, 0.0, 1.0], [1.89, 0.01, 1.06], [1.875, 0.01, 1.12], [1.85, 0.005, 1.19], [1.83, 0.0, 1.22]], 0.0065, portal);
   vessel('hepatic', [[1.83, 0.0, 1.22], [1.85, 0.03, 1.25], [1.875, 0.04, 1.27]], 0.0055, vein);
-  vessel('ivc', [[1.875, 0.05, 0.95], [1.875, 0.045, 1.1], [1.875, 0.04, 1.27], [1.895, 0.01, 1.33], [1.915, -0.02, 1.35]], 0.0105, vein);
-  vessel('aorta', [[1.93, -0.02, 1.39], [1.925, 0.0, 1.43], [1.93, 0.04, 1.445], [1.94, 0.07, 1.41], [1.94, 0.075, 1.33], [1.937, 0.075, 1.21], [1.935, 0.075, 0.95]], 0.0105, artery);
+  vessel('ivc', [[1.875, 0.05, 0.95], [1.875, 0.045, 1.1], [1.875, 0.04, 1.27], [1.89, 0.02, 1.35], [1.915, -0.02, 1.385]], 0.0105, vein);
+  vessel('aorta', [[1.93, -0.02, 1.425], [1.925, 0.0, 1.455], [1.93, 0.04, 1.465], [1.94, 0.07, 1.435], [1.94, 0.075, 1.33], [1.937, 0.075, 1.21], [1.935, 0.075, 0.95]], 0.0105, artery);
   // the stomach wall point: nearest stomach surface to the front of the lesser curvature
   const st = find(T, 'A12_Oesophagus_Stomach'); let wall = BL(1.935, -0.03, 1.19);
   if (st?.geometry) { const pa = st.geometry.attributes.position, g = BL(1.945, -0.05, 1.185); let best = 1e9; const v = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); const d = v.distanceTo(g); if (d < best) { best = d; wall = v.clone(); } } }
@@ -1399,8 +1463,9 @@ function buildJourney() {
   const col = (n, c, op = 1) => find(patch, n)?.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.5, clearcoat: 0.3, transparent: op < 1, opacity: op, depthWrite: op >= 1 }); } });
   col('A12c_Villi', 0xe9a69c, 0.6); col('A12c_Mucosa', 0xc8716a); col('A12c_Capillaries', 0xb3261e); col('A12c_Venule', 0x3d50a6);
   const loops = [1, 3, 5].map((i) => [0, 1, 2, 3, 4, 5].map((k) => find(patch, `A12c_Loop${i}_${k}`)).filter(Boolean));
-  const hc = new THREE.Object3D(); hc.position.copy(BL(1.935, -0.035, 1.37)); T.add(hc);
-  journey = { heartC: hc, heart, V, wall, patch, loops, ghost: find(T, 'A12_Torso_Ghost'), stomach: st, liver: find(T, 'A12_Liver'), si: find(T, 'A12_SmallIntestine') };
+  const hc = new THREE.Object3D(); hc.position.copy(BL(1.935, -0.035, 1.405)); T.add(hc);
+  const circ = [heart, ...Object.values(V).map((v) => v.mesh)];
+  journey = { circ, heartC: hc, heart, V, wall, patch, loops, ghost: find(T, 'A12_Torso_Ghost'), stomach: st, liver: find(T, 'A12_Liver'), si: find(T, 'A12_SmallIntestine') };
   for (const k of ['ghost', 'stomach', 'liver', 'si']) { const o = journey[k]; o?.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.userData.op0 = m.material.opacity; m.userData.tr0 = m.material.transparent; } }); }
   journey.heart.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.userData.op0 = 1; m.userData.tr0 = false; } });
 }
@@ -1410,6 +1475,7 @@ function seeThrough(o, op, dur = 1.0) {      // make an organ see-through (or so
   ms.forEach((m) => { m.material.transparent = true; m.material.depthWrite = op >= 0.99; });
   return tween(S(dur), (k) => ms.forEach((m, i) => { m.material.opacity = from[i] + (op - from[i]) * smooth(k); if (k >= 1 && op >= 0.99) { m.material.transparent = m.userData.tr0; } }));
 }
+function showCirculation(on) { journey.circ.forEach((o) => (o.visible = on)); }
 function resetJourneyLooks() { const J = journey; for (const k of ['ghost', 'stomach', 'liver', 'si', 'heart']) J[k]?.traverse((m) => { if (m.isMesh) { m.material.opacity = m.userData.op0 ?? 1; m.material.transparent = m.userData.tr0 ?? false; m.material.depthWrite = true; } }); }
 // follow a vessel (torso-model curve), part of it from u0 to u1, as world points right now
 const along = (c, u0 = 0, u1 = 1, n = 24) => Array.from({ length: n + 1 }, (_, i) => bodyRef.torso.localToWorld(c.getPoint(u0 + ((u1 - u0) * i) / n)));
@@ -1430,18 +1496,19 @@ async function S08journey() {
   showStage('torso'); const B = bodyRef, J = journey, P = stages.torso, T = B.torso, Vv = J.V;
   const TA = new THREE.Vector3(0, 1.3, -0.95), CAP = new THREE.Vector3(0, 1.86, -1.15);
   setCaption(CAP, 0.85); resetJourneyLooks();
-  B.acid.forEach((m) => (m.visible = false));
-  go(seeThrough(J.stomach, 0.35, 0.01));
+  B.acid.forEach((m) => (m.visible = false)); B.ring.visible = false; B.oeso.visible = false; showCirculation(false);
+  setAcidColour(0); showAcid(true); GUT.band.visible = true; GUT.column.visible = false;
+  go(seeThrough(J.stomach, 0.3, 0.01)); go(seeThrough(J.liver, 0.25, 0.01));
   const tw = (x, y, z) => T.localToWorld(BL(x, y, z));
   const anW = (n) => wpos(find(T, 'A12_Anchor_' + n));
-  const lesW = wpos(find(T, 'A12_Anchor_LowerOesophagus')), sbW = wpos(find(T, 'A12_Anchor_StomachBody'));
-  frameTo(P, anW('Mouth').lerp(sbW, 0.5), 1.9, 0, TA);
+  const lesW = wpos(GUT.bandC), sbW = wpos(GUT.stomachC);
+  frameTo(P, wpos(GUT.mouth).lerp(sbW, 0.5), 1.9, 0, TA);
   await fadeIn();
   // 1. swallowed: the oesophagus squeezes the capsule down (peristalsis)
-  const cap = makeCapsule(0.024, 0.0042); P.add(cap); spawned.push(cap); setWorldPos(cap, anW('Mouth'));
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0115, 0.0035, 10, 32), new THREE.MeshStandardMaterial({ color: 0xd35b4f, roughness: 0.5, transparent: true, opacity: 0.85 }));
+  const cap = makeCapsule(0.024, 0.0042); P.add(cap); spawned.push(cap); setWorldPos(cap, wpos(GUT.mouth));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(GUT.r * 1.12, GUT.r * 0.3, 10, 32), new THREE.MeshStandardMaterial({ color: 0xd35b4f, roughness: 0.5, transparent: true, opacity: 0.85 }));
   ring.rotation.x = Math.PI / 2; P.add(ring); spawned.push(ring);
-  const swallow = [anW('Mouth'), anW('Mouth').lerp(lesW, 0.5), lesW, lesW.clone().lerp(sbW, 0.6), sbW];
+  const swallow = [...GUT.line.map((p) => T.localToWorld(p.clone())), sbW.clone().add(new THREE.Vector3(0, 0.012, 0)), sbW];
   pin(cap, 'Omeprazole capsule', { parent: P, dy: 0.05, dx: -0.12, w: 0.24, group: 'j1' }); focus('j1');
   go(movePath(cap, swallow, S(5.2)));
   go((async () => { const t0 = performance.now(); while (true) { await wait(0.03); const c = wpos(cap); setWorldPos(ring, c.clone().add(new THREE.Vector3(0, 0.022, 0))); const s = (0.85 + 0.15 * Math.sin((performance.now() - t0) / 120)); ring.scale.setScalar(s); if (c.y < lesW.y - 0.005) { ring.visible = false; break; } } })());
@@ -1520,7 +1587,7 @@ async function S08journey() {
   const dots = [];
   for (let i = 0; i < 15; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.0034, 12, 8), dotM); d.renderOrder = 30; P.add(d); spawned.push(d); d.visible = false; dots.push(d); }
   pin(Vv.portal.mid, 'Portal vein', { parent: P, dy: 0.0, dx: -0.12, w: 0.18, group: 'j5' });
-  go(seeThrough(J.si, 1, 1.5)); go(seeThrough(J.liver, 0.45, 2));
+  go(seeThrough(J.si, 1, 1.5)); go(seeThrough(J.liver, 0.45, 2)); showCirculation(true); showAcid(false);
   go(frameTo(P, tw(1.86, 0.0, 1.12), 2.6, 3.0, TA));
   const mesList = [Vv.mes1, Vv.mes2, Vv.mes3];
   const toLiver = Promise.all(dots.map((d, i) => (async () => { await wait(S(0.2 * i)); d.visible = true; const m = mesList[i % 3].c; await movePath(d, [...along(m), ...along(Vv.portal.c).slice(1)], S(4.2)); })()));
