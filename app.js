@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.4 · 29 Nov 2026';
+const VERSION = 'v0.5 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -38,6 +38,21 @@ const LINES = {
   'S10-N02': 'Omeprazole reduces acid secretion by blocking the proton pump, the final step.',
   'L02-N02': 'Could we simply tighten that ring of muscle? Surgery to do this exists, but it is kept for people whose symptoms continue despite medicine.',
   'L02-N03': 'For most people, the first step is to make what comes up far less acidic. Then it stops burning, and the oesophagus can heal.',
+  'L08-N01': 'Now we know where the acid comes from. Back to our patient. He needs a medicine that lowers how much acid his stomach makes.',
+  'L08-N02': 'On the table are three options. Pick up the one you would give him.',
+  'L08-A': "An antacid neutralises acid that is already in the stomach. It works fast, but only for a short time, and it doesn't reduce how much acid the cells make. It suits occasional heartburn, not weeks of symptoms like his.",
+  'L08-B': 'Famotidine blocks the H2 receptor, so histamine can no longer signal. Acid falls, but acetylcholine and gastrin can still drive the pump. It helps, but it is not the strongest choice for persistent reflux.',
+  'L08-C': "Omeprazole blocks the proton pump itself, the final step that all the signals lead to. For persistent reflux like his, a proton pump inhibitor is the usual first choice. Let's give it to him.",
+  'L08-N03': 'He takes it with water, about thirty minutes before breakfast, and swallows the capsule whole.',
+  'L09-N01': "Let's follow the capsule. It travels down the oesophagus into the stomach.",
+  'L09-N02': 'Inside the capsule are tiny granules. Omeprazole is destroyed by acid, so each granule has an enteric coating that protects it in the stomach.',
+  'L09-N03': 'In the small intestine, where it is less acidic, the coating dissolves and omeprazole is absorbed into the blood.',
+  'L09-N04': 'The blood takes it first to the liver, where some of it is broken down, mainly by an enzyme called CYP2C19. The rest travels on in the circulation.',
+  'L09-N05': 'The blood carries omeprazole to the stomach wall, where it enters the parietal cell.',
+  'L11-N01': 'Omeprazole leaves the blood within about an hour, yet its effect lasts much longer. The pumps it has bonded to stay blocked, and acid returns only as the cell makes new ones.',
+  'L11-N02': 'It can only block pumps that are working. That is why it is taken before a meal, when food switches the pumps on.',
+  'L12-N01': 'Over the next few days, his symptoms ease. Reflux can still happen, but what comes up is far less acidic, so the oesophagus can heal.',
+  'L12-P03': "It's much better now. The burning has stopped.",
   'L05-N09': 'Two messengers now carry the message inside the cell: cAMP, which switches on PKA, and calcium, which works with PKC.',
 };
 
@@ -115,6 +130,7 @@ function catmull(p, u) {
   for (const ax of ['x', 'y', 'z']) r[ax] = 0.5 * (2 * p1[ax] + (-p0[ax] + p2[ax]) * t + (2 * p0[ax] - 5 * p1[ax] + 4 * p2[ax] - p3[ax]) * t * t + (-p0[ax] + 3 * p1[ax] - 3 * p2[ax] + p3[ax]) * t * t * t);
   return r;
 }
+function moveLocal(o, to, dur) { const from = o.position.clone(); return tween(dur, (k) => o.position.lerpVectors(from, to, smooth(k))); }
 function movePath(o, pts, dur) { return tween(dur, (k) => setWorldPos(o, catmull(pts, smooth(k)))); }
 function scaleTo(o, s, dur) { const from = o.scale.x; return tween(dur, (k) => o.scale.setScalar(from + (s - from) * smooth(k))); }
 
@@ -418,6 +434,7 @@ function buildStages() {
   stages.clinic.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(clinic); clinic.position.y -= box.min.y;
   stages.clinic.updateMatrixWorld(true);
+  clinicPatient = patient;
   if (patient) { const pb = new THREE.Box3().setFromObject(patient); const c = pb.getCenter(new THREE.Vector3()); clinicCap = new THREE.Vector3(c.x, pb.max.y + 0.42, c.z + 0.25); }
   clinic.traverse((o) => { if (o.isMesh && o.material && o.material.transparent === false) o.material.side = THREE.FrontSide; });
   const clips = T['A11_Clinic_Room_Patient'].userData.animations;
@@ -460,6 +477,8 @@ function buildStages() {
 
   buildTransport();
   buildBody();
+  buildChoice();
+  buildJourney();
 
   // S00 start screen
   const start = panel(1.0, 0.62, (g, W, H) => {
@@ -779,6 +798,7 @@ async function zoomInto(focus, fromStage, toStage, dur = 4.5) {
 async function S02() {
   showStage('torso'); const B = bodyRef;
   setCaption(new THREE.Vector3(0, 1.78, -1.0), 0.8);
+  B.acidMat.color.set(0xff6a00); B.acidMat.emissiveIntensity = 0.7;
   await fadeIn();
   const P = stages.torso;
   pin(B.ring, 'Lower oesophageal sphincter', { parent: P, dy: -0.07, dx: -0.2, w: 0.26 });
@@ -893,6 +913,342 @@ async function S05() {
   });
   if (mode === 'full') await say('L05-N09', 0.5);
   focus('places', 'h2', 'ca');
+  await step(0.3);
+}
+
+
+// ------------------------------------------------------------------ full lesson: choose the medicine, the drug's journey, once a day, back to the patient
+let clinicPatient = null, choice = null, journey = null, choiceOpen = false;
+const sized = (name, size, parent) => {                       // clone an asset scaled so its largest side = size (m)
+  const o = clone(name); parent.add(o); spawned.push(o);
+  const b = new THREE.Box3().setFromObject(o), d = b.getSize(new THREE.Vector3()); o.scale.multiplyScalar(size / Math.max(d.x, d.y, d.z, 1e-6)); return o;
+};
+function canvasTex(w, h, draw) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// A generic teaching pack (no brand): white carton, coloured band, generic name and class.
+function packFront(band, title, line1, line2, count) {
+  return canvasTex(1024, 512, (g, W, H) => {
+    g.fillStyle = '#f7f8f9'; g.fillRect(0, 0, W, H);
+    g.fillStyle = band; g.fillRect(0, 0, W, H * 0.2); g.fillRect(0, H * 0.93, W, H * 0.07);
+    g.fillStyle = '#ffffff'; g.font = `700 52px ${UI_FONT}`; g.textBaseline = 'middle'; g.fillText(count, 40, H * 0.1);
+    g.fillStyle = '#16202a'; g.font = `800 112px ${UI_FONT}`; g.fillText(title, 40, H * 0.38);
+    g.fillStyle = '#33414d'; g.font = `600 54px ${UI_FONT}`; g.fillText(line1, 40, H * 0.58);
+    g.fillStyle = band; g.font = `700 50px ${UI_FONT}`; g.fillText(line2, 40, H * 0.73);
+    g.fillStyle = '#8a96a0'; g.font = `500 30px ${UI_FONT}`; g.fillText('PharmaXR teaching model', 40, H * 0.86);
+  });
+}
+function packBox(w, h, d, band, title, l1, l2, count) {
+  const side = new THREE.MeshStandardMaterial({ color: 0xeef1f3, roughness: 0.55 });
+  const top = new THREE.MeshStandardMaterial({ color: new THREE.Color(band), roughness: 0.5 });
+  const front = new THREE.MeshStandardMaterial({ map: packFront(band, title, l1, l2, count), roughness: 0.45 });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, top, side, front, side]); m.position.y = h / 2; return m;
+}
+function makeCapsule(len = 0.02, r = 0.0035, capCol = 0x9b86d6, bodyCol = 0xf2efe9) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(r, len * 0.55, 8, 20), new THREE.MeshPhysicalMaterial({ color: bodyCol, roughness: 0.25, clearcoat: 0.6, transparent: true }));
+  body.position.y = -len * 0.12;
+  const cap = new THREE.Mesh(new THREE.CapsuleGeometry(r * 1.07, len * 0.38, 8, 20), new THREE.MeshPhysicalMaterial({ color: capCol, roughness: 0.25, clearcoat: 0.6, transparent: true }));
+  cap.position.y = len * 0.2;
+  g.add(body, cap); g.userData.cap = cap; g.userData.body = body; return g;
+}
+function makeGranule(r = 0.012) {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 0.7 }));
+  const coat = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 1.38, 3), new THREE.MeshPhysicalMaterial({ color: 0xa78be0, roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0.62, depthWrite: false }));
+  g.add(core, coat); g.userData.coat = coat; g.userData.core = core; return g;
+}
+// The table: three options in front of the learner, between them and the patient.
+function buildChoice() {
+  const P = stages.clinic, root = new THREE.Group(); root.visible = false; P.add(root);
+  const tw = 1.05, td = 0.5, th = 0.74, z0 = -0.85;
+  const topM = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.035, td), new THREE.MeshStandardMaterial({ color: 0xe9e6e0, roughness: 0.42 }));
+  topM.position.set(0, th, z0); root.add(topM);
+  const legM = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.6 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, th - 0.02, 12), legM); l.position.set(sx * (tw / 2 - 0.05), (th - 0.02) / 2, z0 + sz * (td / 2 - 0.05)); root.add(l); }
+  const items = [];
+  const place = (g, x) => { g.position.set(x, th + 0.0175, z0 + 0.02); g.rotation.y = -x * 0.35; root.add(g); return g; };
+  // A: antacid bottle + chewable tablets
+  const A = new THREE.Group();
+  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.115, 40), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 0.4 })); bottle.position.y = 0.0575; A.add(bottle);
+  const capA = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.026, 40), new THREE.MeshStandardMaterial({ color: 0x2f9e6e, roughness: 0.45 })); capA.position.y = 0.128; A.add(capA);
+  const lab = canvasTex(1024, 512, (g, W, H) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.fillStyle = '#2f9e6e'; g.fillRect(0, 0, W, H * 0.18); g.fillStyle = '#16202a'; g.font = `800 120px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Antacid', W / 2, H * 0.42); g.fillStyle = '#33414d'; g.font = `600 52px ${UI_FONT}`; g.fillText('Calcium carbonate · chewable', W / 2, H * 0.66); g.fillStyle = '#8a96a0'; g.font = `500 30px ${UI_FONT}`; g.fillText('PharmaXR teaching model', W / 2, H * 0.86); });
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(0.0375, 0.0385, 0.07, 48, 1, true, -1.35, 2.7), new THREE.MeshStandardMaterial({ map: lab, roughness: 0.5 })); label.position.y = 0.06; A.add(label);
+  for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.006, 24), new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.85 })); t.position.set(0.06 + i * 0.018, 0.003, 0.05 - i * 0.012); A.add(t); }
+  items.push(place(A, -0.34));
+  // B: famotidine carton + blister of tablets
+  const B = new THREE.Group(); B.add(packBox(0.15, 0.08, 0.04, '#2f6fb4', 'Famotidine', '20 mg film-coated tablets', 'H2-receptor antagonist', '28 tablets'));
+  const blis = (pillMaker) => { const s = new THREE.Group(); const foil = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.003, 0.05), new THREE.MeshStandardMaterial({ color: 0xd6dade, metalness: 0.8, roughness: 0.3 })); s.add(foil); for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { const p = pillMaker(); p.position.set(-0.044 + i * 0.022, 0.004, -0.012 + j * 0.024); s.add(p); } return s; };
+  const bB = blis(() => { const p = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf0d8c8, roughness: 0.6 })); p.scale.y = 0.45; return p; });
+  bB.position.set(0.02, 0.003, 0.075); bB.rotation.y = 0.2; B.add(bB);
+  items.push(place(B, 0));
+  // C: omeprazole carton + blister of capsules
+  const C = new THREE.Group(); C.add(packBox(0.15, 0.08, 0.04, '#6b4fb0', 'Omeprazole', '20 mg gastro-resistant capsules', 'Proton pump inhibitor (PPI)', '28 capsules'));
+  const bC = blis(() => { const c = makeCapsule(0.017, 0.0032); c.rotation.x = Math.PI / 2; c.position.y = 0.004; return c; });
+  bC.position.set(-0.02, 0.003, 0.075); bC.rotation.y = -0.2; C.add(bC);
+  items.push(place(C, 0.34));
+  // invisible hit boxes make each option pressable (hover lifts it)
+  const names = ['Antacid', 'Famotidine (H2 antagonist)', 'Omeprazole (proton pump inhibitor)'];
+  items.forEach((g, i) => {
+    g.userData.home = g.position.clone(); g.userData.homeRot = g.rotation.y;
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hb.position.y = 0.08; g.add(hb);
+    hb.userData.enabled = true; hb.userData.onPress = () => { if (choiceOpen) answer = i; };
+    hb.userData.hover = (h) => { if (!choiceOpen) return; g.position.y = g.userData.home.y + (h ? 0.025 : 0); tint([g], 1, h ? 0.25 : 0); };
+    pressables.push(hb); g.userData.name = names[i];
+  });
+  // where each medicine acts: a clean schematic board beside the table
+  let state = 'none';
+  const board = panel(0.92, 0.6, (g, W, H) => drawActsBoard(g, W, H, state), 1300);
+  board.position.set(0.8, 1.38, -1.45); board.lookAt(0, 1.4, 0); board.visible = false; root.add(board);
+  const setBoard = (s) => { state = s; board.userData.redraw(); };
+  choice = { root, items, board, setBoard, table: topM, th, z0 };
+}
+function drawActsBoard(g, W, H, s) {
+  roundRect(g, 0, 0, W, H, 40, 'rgba(12,17,23,0.94)');
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillStyle = COL.ink; g.font = `800 54px ${UI_FONT}`; g.fillText('Where each medicine acts', 50, 70);
+  const off = '#3b454e', on = { H2: '#4aa3ff', ACh: '#f0b13b', Gas: '#e46fa8' }, pumpC = '#2bb8a8';
+  const dimH2 = s === 'famo', dimPump = s === 'ome';
+  const srcY = [210, 380, 550], src = [['Histamine', on.H2, 'ECL cell'], ['Acetylcholine', on.ACh, 'nerve'], ['Gastrin', on.Gas, 'blood']], recp = ['H2', 'M3', 'CCK2'];
+  const pill = (x, y, w, h, fill, text, sub, tc = '#0b1016') => { roundRect(g, x - w / 2, y - h / 2, w, h, h / 2, fill); g.textAlign = 'center'; g.fillStyle = tc; g.font = `700 40px ${UI_FONT}`; g.fillText(text, x, sub ? y - 12 : y); if (sub) { g.font = `500 26px ${UI_FONT}`; g.fillText(sub, x, y + 24); } };
+  const arrow = (x1, y1, x2, y2, c, w = 8) => { g.strokeStyle = c; g.fillStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); const a = Math.atan2(y2 - y1, x2 - x1); g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - 24 * Math.cos(a - 0.45), y2 - 24 * Math.sin(a - 0.45)); g.lineTo(x2 - 24 * Math.cos(a + 0.45), y2 - 24 * Math.sin(a + 0.45)); g.fill(); };
+  const px = 820, py = 380;
+  for (let i = 0; i < 3; i++) {
+    const c = i === 0 && dimH2 ? off : src[i][1];
+    pill(190, srcY[i], 270, 96, c, src[i][0], src[i][2]);
+    arrow(330, srcY[i], 430, srcY[i], c);
+    pill(510, srcY[i], 150, 80, c, recp[i]);
+    arrow(590, srcY[i], px - 120, py + (srcY[i] - py) * 0.25, c, 7);
+    if (i === 0 && dimH2) { g.strokeStyle = '#ff6b5b'; g.lineWidth = 12; g.beginPath(); g.moveTo(455, srcY[0] - 45); g.lineTo(565, srcY[0] + 45); g.moveTo(565, srcY[0] - 45); g.lineTo(455, srcY[0] + 45); g.stroke(); }
+  }
+  pill(px, py, 230, 130, dimPump ? off : pumpC, 'Proton pump', 'H⁺/K⁺-ATPase');
+  if (dimPump) { g.strokeStyle = '#ff6b5b'; g.lineWidth = 14; g.beginPath(); g.moveTo(px - 90, py - 70); g.lineTo(px + 90, py + 70); g.moveTo(px + 90, py - 70); g.lineTo(px - 90, py + 70); g.stroke(); }
+  const acidC = s === 'ome' ? off : '#f2592e';
+  arrow(px + 120, py, px + 200, py, acidC);
+  pill(px + 285, py, 150, 96, acidC, 'Acid', s === 'anta' ? '' : 'H⁺ out');
+  if (s === 'anta') { roundRect(g, px + 200, py + 60, 170, 64, 32, '#4aa3ff'); g.fillStyle = '#0b1016'; g.font = `700 28px ${UI_FONT}`; g.textAlign = 'center'; g.fillText('neutralised', px + 285, py + 92); }
+  const msg = { none: 'Three signals → one final pump → acid.',
+    anta: 'Antacid: neutralises acid already made. The pump keeps working. Fast but short-lived.',
+    famo: 'Famotidine: blocks H2 only. Acetylcholine and gastrin can still drive the pump.',
+    ome: 'Omeprazole: blocks the pump itself, the final step all signals lead to.' }[s];
+  g.textAlign = 'left'; g.fillStyle = s === 'ome' ? '#57e0d1' : COL.ink; g.font = `600 36px ${UI_FONT}`; wrapText2(g, msg, 50, H - 95, W - 100, 46);
+}
+function wrapText2(g, text, x, y, maxW, lh) {
+  const words = text.split(' '); let line = ''; const lines = [];
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  lines.push(line); lines.forEach((l, i) => g.fillText(l, x, y + (i - (lines.length - 1) / 2) * lh));
+}
+async function S08choice() {
+  showStage('clinic'); setCaption(clinicCap, 0.9); const C = choice;
+  C.root.visible = true; C.board.visible = false;
+  await fadeIn();
+  await say('L08-N01', 0.5);
+  C.board.visible = true; C.setBoard('none');
+  const tags = C.items.map((g) => pin(g, g.userData.name, { parent: stages.clinic, dy: 0.24, w: 0.3 }));
+  await say('L08-N02', 0.2);
+  const hint = labelPanel('Point at a medicine and pull the trigger', 0.5, 'rgba(43,184,168,0.92)'); hint.position.set(0, 1.08, -0.85); stages.clinic.add(hint); spawned.push(hint);
+  const lines = ['L08-A', 'L08-B', 'L08-C'], states = ['anta', 'famo', 'ome'];
+  const tried = new Set();
+  for (;;) {
+    choiceOpen = true; answer = -1;
+    while (answer < 0) await wait(0.1);
+    choiceOpen = false; hint.visible = false;
+    const i = answer, g = C.items[i]; tried.add(i); tint([g], 1, 0);
+    // pick it up: it floats towards the learner and turns slowly while it is explained
+    const home = g.userData.home.clone();
+    await moveTo(g, new THREE.Vector3(home.x * 0.5, 1.12, -0.55), S(1.2));
+    const spin = (dt) => { g.rotation.y += 0.25 * dt; }; spin.temp = true; updaters.add(spin);
+    C.setBoard(states[i]);
+    await say(lines[i], 0.6);
+    updaters.delete(spin);
+    if (i === 2) { tags.forEach((t) => (t.visible = false)); break; }
+    await moveTo(g, home, S(1.0)); g.rotation.y = g.userData.homeRot; tint([g], 0.55);
+    hint.visible = true; hint.userData.redraw?.();
+  }
+  // he takes it: one capsule leaves the pack for the patient (with water, before breakfast, swallowed whole)
+  const cap = makeCapsule(0.024, 0.0045); stages.clinic.add(cap); spawned.push(cap);
+  setWorldPos(cap, wpos(C.items[2]).add(new THREE.Vector3(0, 0.08, 0)));
+  const mouth = clinicPatient ? (() => { const b = new THREE.Box3().setFromObject(clinicPatient); return new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y - 0.11, b.max.z - 0.02); })() : new THREE.Vector3(0, 1.15, -1.8);
+  pin(cap, 'Omeprazole 20 mg capsule', { parent: stages.clinic, dy: 0.08, w: 0.28, follow: true });
+  go(movePath(cap, [wpos(cap), wpos(cap).add(new THREE.Vector3(0, 0.25, -0.2)), mouth.clone().add(new THREE.Vector3(0, 0.05, 0.25)), mouth], S(4.5)));
+  await say('L08-N03', 0.6);
+  await step(0.3);
+}
+// ---- the drug's journey through the body
+function buildJourney() {
+  const T0 = stages.torso, B = bodyRef, an = (n) => find(B.torso, 'A12_Anchor_' + n);
+  const micro = new THREE.Group(); micro.visible = false; T0.add(micro);
+  micro.position.set(0.47, 1.3, -0.72); micro.lookAt(0, 1.4, 0);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.25, 64), new THREE.MeshBasicMaterial({ color: 0x0b1118, transparent: true, opacity: 0.93, depthWrite: false }));
+  disc.position.z = -0.08; disc.renderOrder = 1; micro.add(disc);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.006, 10, 96), new THREE.MeshBasicMaterial({ color: 0x57e0d1 })); ring.position.z = -0.08; micro.add(ring);
+  const title = labelPanel('Magnified', 0.3); title.position.set(0, 0.3, -0.05); micro.add(title); title.userData.billboard = false;
+  journey = { micro, disc, ring, title, an };
+}
+function microTitle(text) { const J = journey; J.micro.remove(J.title); J.title = labelPanel(text, 0.42); J.title.userData.billboard = false; J.title.position.set(0, 0.3, -0.05); J.micro.add(J.title); }
+const lerpV = (a, b, k) => a.clone().lerp(b, k);
+async function S08journey() {
+  showStage('torso'); const B = bodyRef, J = journey, P = stages.torso, an = (n) => wpos(J.an(n));
+  setCaption(new THREE.Vector3(-0.05, 1.8, -1.0), 0.8);
+  B.acidMat.color.set(0xff6a00); B.acidMat.emissiveIntensity = 0.7;
+  J.micro.visible = false;
+  await fadeIn();
+  // 1. down the oesophagus into the stomach (capsule drawn enlarged so it can be followed)
+  const cap = makeCapsule(0.03, 0.0055); P.add(cap); spawned.push(cap); setWorldPos(cap, an('Mouth'));
+  pin(cap, 'Capsule (enlarged)', { parent: P, dy: 0.06, dx: -0.12, w: 0.22, follow: true, group: 'j1' }); focus('j1');
+  const les = wpos(find(B.torso, 'A12_Anchor_LowerOesophagus')), sb = wpos(find(B.torso, 'A12_Anchor_StomachBody'));
+  go(movePath(cap, [an('Mouth'), lerpV(an('Mouth'), les, 0.5), les, lerpV(les, sb, 0.6), sb], S(5.5)));
+  go((async () => { const t0 = performance.now(); while (true) { await wait(0.05); cap.rotation.z = Math.sin((performance.now() - t0) / 300) * 0.4; } })());
+  await say('L09-N01', 0.4);
+  // 2. magnified: in the stomach the shell dissolves; coated granules resist the acid
+  J.micro.visible = true; J.disc.material.color.set(0x24130b); microTitle('Magnified: inside the stomach');
+  const leader = new THREE.Line(new THREE.BufferGeometry().setFromPoints([sb, wpos(J.micro).add(new THREE.Vector3(-0.2, -0.05, 0))]), new THREE.LineBasicMaterial({ color: 0x57e0d1, transparent: true, opacity: 0.7, depthTest: false }));
+  leader.renderOrder = 14; P.add(leader); spawned.push(leader);
+  J.micro.scale.setScalar(0.01); await scaleTo(J.micro, 1, S(0.9));
+  const M = J.micro, big = makeCapsule(0.17, 0.034); big.rotation.z = Math.PI / 2.4; M.add(big); spawned.push(big);
+  const grans = [], hs = [];
+  for (let i = 0; i < 22; i++) { const gr = makeGranule(0.011); gr.position.set((Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.02); gr.scale.setScalar(0.01); M.add(gr); spawned.push(gr); grans.push(gr); }
+  focus('j2');
+  pin(big, 'Capsule shell dissolves', { parent: M, dy: 0.15, dx: -0.06, w: 0.3, group: 'j2' });
+  go((async () => {
+    await wait(S(1.0));
+    go(moveLocal(big.userData.cap, big.userData.cap.position.clone().add(new THREE.Vector3(0, 0.09, 0)), S(2.2)));
+    go(moveLocal(big.userData.body, big.userData.body.position.clone().add(new THREE.Vector3(0, -0.07, 0)), S(2.2)));
+    go(tween(S(2.6), (k) => { big.userData.cap.material.opacity = 1 - k; big.userData.body.material.opacity = 1 - k; }));
+    grans.forEach((gr, i) => { const a = (i / grans.length) * Math.PI * 2, r = 0.05 + Math.random() * 0.09; go(scaleTo(gr, 1, S(1.2))); go(moveLocal(gr, new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.8, (Math.random() - 0.5) * 0.04), S(2.4 + Math.random()))); });
+    await wait(S(2.8));
+    pin(grans.reduce((a, b) => (b.position.x > a.position.x ? b : a)), 'Enteric-coated granule', { parent: M, dy: 0.05, dx: 0.02, w: 0.28, group: 'j2' });
+    // acid (H+) hits the coating and bounces off
+    for (let i = 0; i < 14; i++) {
+      const h = sized('A08_Hplus', 0.018, M); hs.push(h); const gr = grans[i % grans.length], dir = gr.position.clone().normalize();
+      h.position.copy(gr.position.clone().add(dir.clone().multiplyScalar(0.14)));
+      go((async () => { await wait(S(i * 0.25)); const hit = gr.position.clone().add(dir.clone().multiplyScalar(0.018));
+        await moveLocal(h, hit, S(0.9)); go(tintTo([gr.userData.coat], 1, 1.8, S(0.2), 0.3).then(() => tintTo([gr.userData.coat], 1.8, 1, S(0.4))));
+        await moveLocal(h, hit.clone().add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, 0).normalize().multiplyScalar(0.12)), S(1.1)); })());
+    }
+    await wait(S(1.5)); pin(grans.reduce((a, b) => (b.position.y < a.position.y ? b : a)), 'Coating resists stomach acid', { parent: M, dy: -0.06, w: 0.34, group: 'j2' });
+  })());
+  await say('L09-N02', 0.8);
+  await wait(S(1.5));
+  // 3. granules leave the stomach for the small intestine
+  await scaleTo(J.micro, 0.01, S(0.6)); J.micro.visible = false; leader.visible = false;
+  for (const g of [...grans, ...hs]) g.removeFromParent(); big.removeFromParent();
+  const clump = new THREE.Group(); P.add(clump); spawned.push(clump);
+  for (let i = 0; i < 6; i++) { const s = makeGranule(0.0035); s.position.set((Math.random() - 0.5) * 0.012, (Math.random() - 0.5) * 0.012, (Math.random() - 0.5) * 0.012); clump.add(s); }
+  setWorldPos(clump, sb); cap.visible = false;
+  pin(clump, 'Coated granules', { parent: P, dy: 0.05, dx: 0.1, w: 0.2, follow: true, group: 'j3' }); focus('j3');
+  await movePath(clump, [sb, an('Pylorus'), an('Duodenum'), an('SmallIntestine')], S(4));
+  pin(J.an('SmallIntestine'), 'Small intestine', { parent: P, dy: -0.12, dx: 0.18, w: 0.22, group: 'j3' });
+  // 4. magnified: coating dissolves in the less acidic intestine; omeprazole is absorbed into the blood
+  J.disc.material.color.set(0x0d1a17); microTitle('Magnified: small intestine wall');
+  leader.geometry.setFromPoints([an('SmallIntestine'), wpos(J.micro).add(new THREE.Vector3(-0.2, -0.05, 0))]); leader.visible = true;
+  J.micro.visible = true; await scaleTo(J.micro, 1, S(0.8));
+  const wall = new THREE.Group(); M.add(wall); spawned.push(wall);
+  const epi = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.035, 0.05), new THREE.MeshStandardMaterial({ color: 0xc9746e, roughness: 0.6 })); epi.position.y = -0.045; wall.add(epi);
+  for (let i = 0; i < 9; i++) { const hgt = 0.035 + Math.random() * 0.02; const v = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, hgt, 6, 14), new THREE.MeshStandardMaterial({ color: 0xe8a39a, roughness: 0.55 })); v.position.set(-0.16 + i * 0.04, -0.03 + hgt / 2 + 0.01, (i % 2) * 0.012); v.rotation.z = (Math.random() - 0.5) * 0.25; wall.add(v); const ph = Math.random() * 6, r0 = v.rotation.z; const sway = (dt, t) => { if (!v.parent) return updaters.delete(sway); v.rotation.z = r0 + Math.sin(t * 0.9 + ph) * 0.06; }; sway.temp = true; updaters.add(sway); }
+  const cap2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.34, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0xa42222, roughness: 0.4, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })); cap2.rotation.z = Math.PI / 2; cap2.position.y = -0.12; wall.add(cap2);
+  pin(epi, 'Intestinal wall', { parent: M, dy: -0.03, dx: -0.2, w: 0.2, group: 'j4' }); pin(cap2, 'Blood capillary', { parent: M, dy: -0.06, dx: 0.12, w: 0.2, group: 'j4' }); focus('j4');
+  const g2 = [];
+  for (let i = 0; i < 8; i++) { const gr = makeGranule(0.011); gr.position.set(-0.15 + i * 0.043, 0.2, 0.01); M.add(gr); spawned.push(gr); g2.push(gr); go(moveLocal(gr, new THREE.Vector3(gr.position.x, 0.1 + Math.random() * 0.04, 0.01), S(2))); }
+  const mols = [];
+  const absorb = go((async () => {
+    await wait(S(2.6));
+    pin(g2[2], 'Coating dissolves (less acidic here)', { parent: M, dy: 0.06, w: 0.38, group: 'j4' });
+    await tween(S(1.6), (k) => g2.forEach((gr) => { gr.userData.coat.material.opacity = 0.62 * (1 - k); gr.userData.core.scale.setScalar(1 - 0.7 * k); }));
+    for (const gr of g2) { for (let j = 0; j < 2; j++) { const m = sized('A09_Omeprazole_Inactive', 0.11, M); m.position.copy(gr.position).add(new THREE.Vector3((j - 0.5) * 0.02, j * 0.03, 0)); m.rotation.z = Math.random() * 3; mols.push(m); } gr.visible = false; }
+    pin(mols[4], 'Omeprazole molecule', { parent: M, dy: 0.05, w: 0.26, follow: true, group: 'j4' });
+    mols.forEach((m, i) => go((async () => { await wait(S(0.15 * i)); await movePath(m, [m.position.clone(), new THREE.Vector3(m.position.x, -0.045, 0.03), new THREE.Vector3(m.position.x, -0.12, 0.02)].map((p) => M.localToWorld(p)), S(2.2));
+      await moveTo(m, M.localToWorld(new THREE.Vector3(0.17, -0.12, 0.02)), S(2.5)); await scaleTo(m, 0.001, S(0.4)); })()));
+  })());
+  await say('L09-N03', 0.8);
+  await absorb; await wait(S(2.5));
+  // 5. through the liver (first pass, CYP2C19) and on through the circulation to the stomach wall
+  await scaleTo(J.micro, 0.01, S(0.6)); J.micro.visible = false; leader.visible = false; clump.visible = false;
+  const dotM = new THREE.MeshStandardMaterial({ color: 0xb9a5e6, emissive: 0x7a5cd6, emissiveIntensity: 0.9 });
+  const liverPath = [an('SmallIntestine'), an('PV1'), an('PV2'), an('Liver')], onPath = [an('Liver'), an('IVC1'), an('IVC2'), an('Heart'), an('GA1'), an('GA2'), an('GA3'), an('StomachWall')];
+  pin(J.an('PV2'), 'Portal vein', { parent: P, dy: 0.0, dx: -0.14, w: 0.18, group: 'j5' });
+  pin(J.an('Liver'), 'Liver', { parent: P, dy: 0.09, dx: -0.08, w: 0.12, group: 'j5' }); focus('j5');
+  const dots = [];
+  for (let i = 0; i < 14; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 12, 8), dotM); P.add(d); spawned.push(d); setWorldPos(d, liverPath[0]); dots.push(d); }
+  const flow = go((async () => {
+    await Promise.all(dots.map((d, i) => (async () => { await wait(S(0.18 * i)); await movePath(d, liverPath, S(3.2)); })()));
+    glowPulse([find(B.torso, 'A12_Liver')], 2);
+    pin(J.an('Liver'), 'First pass: some broken down by CYP2C19', { parent: P, dy: -0.09, dx: -0.12, w: 0.44, group: 'j5' });
+    for (let i = 0; i < 5; i++) go(scaleTo(dots[i * 2], 0.001, S(1.2)));          // part of the dose is metabolised here
+  })());
+  await say('L09-N04', 0.6);
+  await flow;
+  focus('j6');
+  pin(J.an('GA2'), 'Artery to the stomach wall', { parent: P, dy: 0.06, dx: 0.16, w: 0.3, group: 'j6' });
+  const rest = dots.filter((d, i) => i % 2 || i >= 10);
+  const go2 = go(Promise.all(rest.map((d, i) => (async () => { await wait(S(0.2 * i)); await movePath(d, onPath, S(4.5)); })())));
+  await say('L09-N05', 0.4);
+  await go2;
+  const sw = new THREE.Object3D(); P.add(sw); spawned.push(sw); setWorldPos(sw, an('StomachWall'));
+  pin(sw, 'Stomach wall → parietal cells', { parent: P, dy: 0.07, dx: 0.12, w: 0.32, group: 'j6' });
+  glowPulse([find(B.torso, 'A12_Oesophagus_Stomach')], 2);
+  await wait(S(1.2));
+  await step(0.3);
+}
+// ---- why once a day works (L11) — in the active cell
+function drawDoseGraph(g, W, H, k) {
+  roundRect(g, 0, 0, W, H, 36, 'rgba(12,17,23,0.94)');
+  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = COL.ink; g.font = `800 46px ${UI_FONT}`; g.fillText('After one dose', 44, 60);
+  const x0 = 90, x1 = W - 50, y0 = H - 110, y1 = 140;
+  g.strokeStyle = '#5a6670'; g.lineWidth = 4; g.beginPath(); g.moveTo(x0, y1 - 10); g.lineTo(x0, y0); g.lineTo(x1, y0); g.stroke();
+  g.fillStyle = COL.muted; g.font = `500 28px ${UI_FONT}`; g.textAlign = 'center'; g.fillText('time after the dose (hours)  →', (x0 + x1) / 2, y0 + 45);
+  const X = (u) => x0 + (x1 - x0) * u, Y = (v) => y0 - (y0 - y1) * v;
+  // drug in the blood: rises, then gone within hours (short half-life)
+  g.strokeStyle = '#b9a5e6'; g.lineWidth = 9; g.beginPath();
+  for (let u = 0; u <= k; u += 0.005) { const t = u * 24, v = t < 1.5 ? Math.sin((t / 1.5) * Math.PI / 2) : Math.exp(-(t - 1.5) * 0.9); u === 0 ? g.moveTo(X(u), Y(v * 0.9)) : g.lineTo(X(u), Y(v * 0.9)); }
+  g.stroke();
+  // pumps blocked: stays high, eases only as new pumps are made
+  g.strokeStyle = '#2bb8a8'; g.beginPath();
+  for (let u = 0; u <= k; u += 0.005) { const t = u * 24, v = t < 2 ? t / 2 : 1 - 0.012 * (t - 2); u === 0 ? g.moveTo(X(u), Y(v * 0.82)) : g.lineTo(X(u), Y(v * 0.82)); }
+  g.stroke();
+  g.textAlign = 'left'; g.font = `700 30px ${UI_FONT}`;
+  g.fillStyle = '#b9a5e6'; g.fillText('Drug in the blood', X(0.12), Y(0.95));
+  g.fillStyle = '#2bb8a8'; g.fillText('Pumps blocked', X(0.55), Y(0.9));
+  g.fillStyle = COL.muted; g.font = `500 24px ${UI_FONT}`; g.fillText('illustrative shape, not measured data', 44, H - 30);
+}
+async function S08daily() {
+  showStage('cell'); setActive(); gauge.visible = true; setAcid(0.15, true); tag.visible = true; setCaption(CELL_CAP, 1.15);
+  const bg = cellBackground(); tint(bg, 0.5);
+  const ps = pumps.filter(Boolean); tint(ps, 0.4);
+  await fadeIn(); labelPlaces(); focus('places', 'd1');
+  let k = 0; const graph = panel(0.8, 0.52, (g, W, H) => drawDoseGraph(g, W, H, k), 1100);
+  graph.position.set(-1.05, 1.42, -1.5); graph.lookAt(0, 1.45, 0); stages.cell.add(graph); spawned.push(graph);
+  pin(ps[0], 'Blocked pump (drug bonded)', { dy: 0.16, w: 0.32, group: 'd1' });
+  go(tween(S(10), (u) => { k = u; graph.userData.redraw(); }));
+  await say('L11-N01', 0.3);
+  const fresh = [ps[Math.floor(ps.length / 3)], ps[Math.floor((2 * ps.length) / 3)]].filter(Boolean);
+  tint(fresh, 1); glowPulse(fresh, 2); setAcid(0.3);
+  pin(fresh[0], 'New pump, not yet blocked', { dy: 0.16, w: 0.32, group: 'd1' });
+  await wait(S(1.2));
+  focus('places', 'd2');
+  const meal = labelPanel('Meal → pumps switch on', 0.4, 'rgba(242,89,46,0.92)'); meal.position.set(0, 1.85, -2.2); stages.cell.add(meal); spawned.push(meal);
+  go((async () => {
+    await wait(S(2.5)); glowPulse(fresh, 3); setAcid(0.45);
+    await wait(S(2.0));
+    for (const p of fresh) { const m = sized('A09_Sulfenamide_Active', 0.16 * cellScale() / 0.45, stages.cell); setWorldPos(m, wpos(vessel)); go((async () => { await movePath(m, [wpos(m), wpos(p).add(new THREE.Vector3(0, 0.15, 0.2)), wpos(p)], S(2.5)); m.visible = false; await tintTo([p], 1, 0.4, S(0.8)); })()); }
+    pin(fresh[1], 'Omeprazole blocks it once it is working', { dy: 0.18, w: 0.42, group: 'd2' });
+    await wait(S(3.2)); setAcid(0.15);
+  })());
+  await say('L11-N02', 0.6);
+  await wait(S(3));
+  await step(0.3);
+}
+// ---- back to the patient (L12)
+async function S08better() {
+  showStage('clinic'); setCaption(clinicCap, 0.9);
+  const later = labelPanel('A few days later', 0.36); later.position.set(0, 1.62, -1.2); stages.clinic.add(later); spawned.push(later);
+  await fadeIn();
+  await wait(S(2.5));
+  later.visible = false;
+  await say('L12-N01', 0.5);
+  await say('L12-P03', 0.6);
   await step(0.3);
 }
 
@@ -1155,7 +1511,7 @@ async function S11() {
 }
 
 const SHOWCASE = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 The pump', S07], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
-const FULL = [['S00 Start', S00], ['S01 Clinic', S01], ['S02 Reflux', S02], ['S03 Descent', S03], ['S04 The parietal cell', S04], ['S05 Three signals', S05], ['S06 Convergence', S06], ['S07 Making acid', S07full], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
+const FULL = [['S00 Start', S00], ['S01 Clinic', S01], ['S02 Reflux', S02], ['S03 Descent', S03], ['S04 The parietal cell', S04], ['S05 Three signals', S05], ['S06 Convergence', S06], ['S07 Making acid', S07full], ['S08 Choose the medicine', S08choice], ['S08 The drug\'s journey', S08journey], ['S08 Omeprazole', S08], ['S08 Once a day', S08daily], ['S08 The patient', S08better], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
 const SCENES = new Proxy([], { get: (t, k) => (mode === 'full' ? FULL : SHOWCASE)[k] });
 let sceneIndex = 0, lastInput = performance.now();
 const status = document.getElementById('status');
@@ -1192,7 +1548,7 @@ updaters.add((dt) => {
   const target = head.clone().add(f.clone().multiplyScalar(1.2)).add(left.multiplyScalar(0.62)).add(new THREE.Vector3(0, -0.66, 0));
   navBar.position.lerp(target, 1 - Math.exp(-2 * dt)); navBar.lookAt(head.x, navBar.position.y + 0.25, head.z);
 });
-window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; } };
+window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; }, choose: (i) => { answer = i; } };
 
 // ------------------------------------------------------------------ input: XR controllers + mouse/keyboard
 const raycaster = new THREE.Raycaster();
