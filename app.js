@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.1 · 29 Nov 2026';
+const VERSION = 'v0.2 · 29 Nov 2026 · with narration';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -169,7 +169,7 @@ function button(label, wm, hm, onPress, fontPx = 64) {
     g.fillStyle = COL.dark; g.font = `700 ${fontPx}px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     wrapText(g, label, W / 2, H / 2, W - 60, fontPx * 1.15);
   }, 700);
-  b.userData.onPress = onPress; b.userData.enabled = true;
+  b.userData.onPress = onPress; b.userData.enabled = true; b.renderOrder = 12;
   b.userData.hover = (h) => b.userData.redraw(h, b.userData.enabled);
   pressables.push(b);
   return b;
@@ -218,12 +218,51 @@ function tryAudio(id) {
 }
 async function say(id, pause = 0.35) {
   const text = LINES[id] || id;
-  const who = id.includes('-P') ? 'Patient' : '';
+  const who = id.includes('-P') ? 'Patient' : '', my = epoch;
   const a = await tryAudio(id);
+  if (my !== epoch) throw CANCEL;
   const dur = a && isFinite(a.duration) ? a.duration : Math.max(1.6, text.split(' ').length / 2.6);
   showSub(text, who);
   if (a) { try { currentAudio?.pause(); a.currentTime = 0; currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
   try { await wait((dur + pause) / speed); } finally { hideSub(); }
+}
+
+
+// ---------- Sodeeq's recorded narration (assets/narration/*.mp3). Subtitles = his exact words; times in seconds from clip start.
+const CLIPS = {
+  S00: { dur: 17.6, subs: [[0, 'Welcome to PharmaXR.'], [2.5, 'Take a moment to look around before we begin.'], [5.8, 'Make sure you are comfortable. You can look around naturally.'], [9.1, 'Use your controller to interact with the environment.'], [12.4, 'Take a few seconds to get familiar with the controls.'], [15.4, "When you're ready, let's begin."]] },
+  S01_P01: { dur: 5.6, who: 'Patient', subs: [[0, "For some weeks now I've had this burning in my chest, especially after I eat."]] },
+  S01_N02: { dur: 4.6, subs: [[0, "To understand how we treat it, let's follow the acid back to where it's made."]] },
+  S06a: { dur: 31.5, subs: [[0, 'Now look at the whole cell: two signalling pathways.'], [4.1, 'Histamine has activated the cAMP pathway.'], [7.0, 'Acetylcholine and gastrin have contributed to the calcium pathway.'], [11.4, 'Different signals, different routes, but they are converging on the same target: the proton pump.'], [17.6, 'Watch closely. This is the key idea: different signals, one goal.'], [23.7, 'Many of them were stored inside the cell, within tubulovesicles.'], [27.9, 'The cell was ready, but it has not yet been activated.']] },
+  S06b: { dur: 10.0, subs: [[0, 'Now the cell switches on.'], [2.1, 'The sacs carrying the proton pumps move to the secretory membrane and fuse with it.'], [7.1, 'The pumps are now in place to secrete acid.']] },
+  S07_watchH: { dur: 4.0, subs: [[0, 'Watch the hydrogen ions move toward the proton pump.']] },
+  S08a: { dur: 26.0, subs: [[0, 'Now we introduce omeprazole.'], [2.7, 'Watch what happens after it reaches the parietal cell.'], [6.0, 'Omeprazole can cross cell membranes.'], [8.4, 'But look at where it ends up: the secretory canaliculus is highly acidic.'], [13.6, 'This acidic environment changes the drug.'], [16.6, 'Omeprazole becomes protonated and becomes trapped within the canaliculus.'], [21.5, 'It can no longer freely leave. The drug becomes concentrated here.']] },
+  S08b: { dur: 20.0, subs: [[0, 'Now something important happens.'], [2.4, 'Omeprazole is converted into its active sulfenamide form.'], [6.3, 'Watch the structure change.'], [8.1, 'And now look at the proton pump.'], [11.7, 'The activated drug reacts with the cysteine residue on the pump.'], [15.5, 'A covalent bond forms.'], [17.5, 'The pump is inhibited.']] },
+  S08c: { dur: 22.8, subs: [[0, 'Now pull back. Look carefully.'], [2.5, 'Histamine is still binding.'], [4.5, 'Acetylcholine is still signalling.'], [6.8, 'cAMP is still present.'], [9.4, 'Calcium signalling is still active.'], [11.9, 'The upstream signals have not disappeared, but acid secretion has fallen.'], [16.6, 'That is the important pharmacological fact:'], [19.6, 'omeprazole has acted at the final common target.']] },
+  S09_N01: { dur: 3.5, subs: [[0, 'Your turn. Make a prediction, then run it.']] },
+  S09_N02: { dur: 3.8, subs: [[0, 'Not quite. Look at the other signals.']] },
+  S09_N03: { dur: 7.1, subs: [[0, "That's right. H2 is one route into the cell."], [3.6, 'Other signals can still drive some acid secretion.']] },
+  S10: { dur: 33.7, subs: [[0, 'Parietal cells receive different signals that tell them to produce stomach acid.'], [5.2, "Blocking just one signal doesn't stop the others,"], [9.1, 'but all the signals eventually lead to one final step: the proton pump, which moves acid into the stomach.'], [16.4, 'Omeprazole blocks this pump,'], [18.7, 'so even when the signals are still active, the cells can no longer release as much acid.'], [24.0, "That's the key idea: different signals, one final pump."], [28.3, "And that's how omeprazole reduces stomach acid."], [31.0, 'Thank you for exploring PharmaXR.']] },
+};
+// Plays a recorded clip; shows his words as subtitles in sync; fires cues {seconds: fn} at those moments.
+async function play(id, cues = {}) {
+  const c = CLIPS[id], my = epoch;
+  const a = await tryAudio(id);
+  if (my !== epoch) throw CANCEL;                                     // scene changed while the audio was loading
+  const dur = a && isFinite(a.duration) ? a.duration : c.dur;
+  if (a) { try { currentAudio?.pause(); a.currentTime = 0; a.playbackRate = Math.min(speed, 4); currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
+  const times = Object.keys(cues).map(Number).sort((x, y) => x - y); let ci = 0, si = -1, t = 0;
+  const playing = () => a && !a.paused && !a.ended && a.currentTime > 0;
+  try {
+    while (t < dur) {
+      await wait(0.05);
+      t = playing() ? a.currentTime : (a && a.ended ? dur : t + 0.05 * speed);
+      let s = si; while (s + 1 < c.subs.length && c.subs[s + 1][0] <= t) s++;
+      if (s !== si) { si = s; showSub(c.subs[s][1], c.who || ''); }
+      while (ci < times.length && times[ci] <= t) { try { cues[times[ci]](); } catch (e) { console.error(e); } ci++; }
+    }
+    while (ci < times.length) { try { cues[times[ci]](); } catch (e) {} ci++; }
+  } finally { hideSub(); }
 }
 
 // acid gauge
@@ -376,10 +415,10 @@ const activateBtn = button('ACTIVATE CELL', 0.46, 0.13, () => { pressed = true; 
 placeUI(activateBtn, -0.78, 1.25, -1.1); activateBtn.visible = false;
 const question = new THREE.Group(); scene.add(question); question.visible = false;
 {
-  const q = panel(0.78, 0.58, (g, W, H) => { roundRect(g, 0, 0, W, H, 30, COL.panel); g.fillStyle = COL.ink; g.font = `700 48px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; wrapText(g, 'What would happen if we block the H2 receptor?', W / 2, 95, W - 80, 58); }, 1000);
+  const q = panel(0.78, 0.66, (g, W, H) => { roundRect(g, 0, 0, W, H, 30, COL.panel); g.fillStyle = COL.ink; g.font = `700 48px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; wrapText(g, 'What would happen if we block the H2 receptor?', W / 2, 90, W - 80, 58); }, 1000);
   q.position.set(-0.9, 1.42, -1.25); face(q); question.add(q);
   const opts = ['Acid secretion stops completely', 'Acid secretion falls, but other signals still work', 'Acid secretion increases'];
-  opts.forEach((t, i) => { const b = button(t, 0.7, 0.1, () => { answer = i; }, 46); b.position.set(-0.9, 1.47 - i * 0.125, -1.24); face(b); b.translateZ(0.004); question.add(b); });
+  opts.forEach((t, i) => { const b = button(t, 0.7, 0.115, () => { answer = i; }, 44); b.position.set(-0.9, 1.53 - i * 0.145, -1.24); face(b); b.translateZ(0.004); question.add(b); });
 }
 
 // ------------------------------------------------------------------ snapshot / clean world
@@ -491,48 +530,60 @@ const fadeIn = () => fadeTo(0, 0.6);
 async function waitPress(auto = 0) { pressed = false; let t = 0; while (!pressed && (!auto || t < auto)) { await wait(0.1); t += 0.1 * speed; } pressed = false; }
 const S = (s) => s / speed;     // scaled seconds
 
-// ------------------------------------------------------------------ scenes
+// ------------------------------------------------------------------ scenes (timed to Sodeeq's recorded narration)
 async function S00() {
   showStage('start'); await fadeIn();
-  go(say('S00-N01')); await wait(S(1.8)); go(say('S00-N04'));
+  go(play('S00'));
   await waitPress(0);
+  currentAudio?.pause(); hideSub();
 }
 async function S01() {
   showStage('clinic'); await fadeIn();
-  await say('S01-P01', 0.6); await say('S01-N02', 0.4);
+  await play('S01_P01'); await wait(S(0.5));
+  await play('S01_N02'); await wait(S(0.6));
+}
+function glowPulse(objs, times = 2) {
+  return go((async () => { for (let i = 0; i < times; i++) { await tintTo(objs, 1, 1.5, S(0.45), 0.12); await tintTo(objs, 1.5, 1, S(0.45)); } })());
 }
 async function S06() {
   showStage('cell'); setResting(); gauge.visible = true; setAcid(0.12, true); tag.visible = true;
   lightRoutes();
   const bg = cellBackground(); tint(bg, 0.45);
   await fadeIn();
-  await say('S06-N00');
   const conv = wpos(anchor('Convergence')), cs = cellScale();
-  const a = spawn('A07_PKA', wpos(anchor('PKA_Start')), RMS * cs, stages.cell, { random: false });
-  const c = spawn('A07_PKC', wpos(anchor('PKC_Start')), RMS * cs, stages.cell, { random: false });
-  for (const o of [a, c]) o.lookAt(wpos(camera));
-  const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), conv.clone().sub(wpos(camera))).normalize().multiplyScalar(0.06 * cs / 0.45);
-  go(moveTo(a, conv.clone().add(side), S(4.5))); go(moveTo(c, conv.clone().sub(side), S(4.5)));
-  await say('S06-N01'); await wait(S(2.4));
-  hideSub(); await wait(S(4.5));                                     // silent hold (deliberate)
+  let pka, pkc;
+  await play('S06a', {
+    4.1: () => glowPulse(routes.H2),                                   // histamine -> cAMP route
+    7.0: () => glowPulse(routes.Ca),                                   // ACh + gastrin -> calcium route
+    11.4: () => {                                                      // PKA and PKC converge on the pump machinery
+      pka = spawn('A07_PKA', wpos(anchor('PKA_Start')), RMS * cs, stages.cell, { random: false });
+      pkc = spawn('A07_PKC', wpos(anchor('PKC_Start')), RMS * cs, stages.cell, { random: false });
+      for (const o of [pka, pkc]) o.lookAt(wpos(camera));
+      const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), conv.clone().sub(wpos(camera))).normalize().multiplyScalar(0.06 * cs / 0.45);
+      go(moveTo(pka, conv.clone().add(side), S(5))); go(moveTo(pkc, conv.clone().sub(side), S(5)));
+    },
+    23.7: () => glowPulse(sacs, 2),                                    // pumps stored in tubulovesicles
+  });
+  hideSub(); await wait(S(4.5));                                       // silent hold (deliberate, Build Guide)
   activateBtn.visible = true; await waitPress(15); activateBtn.visible = false;
   go(tintTo(bg, 0.45, 0.85, S(1.2)));
-  await say('S06-N03', 0.1);
-  go(say('S06-N04'));
-  go(morphTo(microvilli, 'Active', 1, S(5)));
-  const n = Math.min(sacs.length, pumpSockets.length);
-  for (let i = 0; i < n; i++) go(fuseSac(sacs[i], pumpSockets[i], pumps[i], i * 0.35));
-  await wait(S(n * 0.35 + 3.6));
-  setTag('PARIETAL CELL · ACTIVE'); setAcid(0.55);
-  await say('S06-N05', 1.2);
+  await play('S06b', {
+    2.1: () => {
+      go(morphTo(microvilli, 'Active', 1, S(5)));
+      const n = Math.min(sacs.length, pumpSockets.length);
+      for (let i = 0; i < n; i++) go(fuseSac(sacs[i], pumpSockets[i], pumps[i], i * 0.3));
+    },
+    7.1: () => { setTag('PARIETAL CELL · ACTIVE'); setAcid(0.55); },
+  });
+  await wait(S(2.2));
 }
 async function fuseSac(sac, sock, pump, delay) {
   await wait(S(delay));
   const cs = cellScale(), start = wpos(sac), end = wpos(sock).sub(up(sock).multiplyScalar(0.06 * cs / 0.45));
   const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 0.05 * cs / 0.45, 0));
-  await movePath(sac, [start, mid, end], S(2.4));
-  go(scaleTo(sac, 0, S(0.8)));                                       // fusion: sac membrane merges into the cell membrane
-  if (pump) await scaleTo(pump, MS, S(0.9));
+  await movePath(sac, [start, mid, end], S(2.2));
+  go(scaleTo(sac, 0, S(0.7)));                                       // fusion: the sac membrane merges into the cell membrane
+  if (pump) await scaleTo(pump, MS, S(0.8));
 }
 function closeUpView(labels) {
   showStage('closeUp'); tag.visible = false;
@@ -541,32 +592,35 @@ function closeUpView(labels) {
 async function S07() {
   closeUpView(true); gauge.visible = true; setAcid(0.55, true);
   await fadeIn();
-  await say('S07-N03', 0.3);
   go(pumpLoop());
-  await say('S07-N04', 1.0);
+  await play('S07_watchH'); await wait(S(0.3));
+  // Build Guide S07-N03..N05: subtitles until the recordings arrive (assets/narration/S07-N03.mp3 etc. are used automatically)
+  await say('S07-N03', 0.3);
+  await say('S07-N04', 0.8);
   setAcid(0.85);
   await say('S07-N05', 0.4);
-  await wait(S(6));                                                  // learner points at H+, K+, ATP
+  await wait(S(5));                                                    // learner points at H+, K+, ATP
 }
 async function S08() {
-  // 1 — in the cell: the pale prodrug arrives through the blood and gathers in the acid channel
+  // 1 — in the cell: omeprazole arrives through the blood, crosses the cell and is trapped in the acidic canaliculus
   showStage('cell'); setActive(); lightRoutes(); gauge.visible = true; setAcid(0.85, true); tag.visible = true;
   await fadeIn();
-  await say('S08-N01', 0.2);
   const cs = cellScale(), entry = wpos(anchor('DrugEntry_Blood')), pool = wpos(anchor('Lumen_Pool')), conv = wpos(anchor('Convergence'));
   const drugs = [];
-  go(say('S08-N02', 0.2));
-  for (let i = 0; i < 3; i++) {
-    const j = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(0.14 * cs / 0.45);
-    const d = spawn('A09_Omeprazole_Inactive', entry.clone().add(j), cs, stages.cell);
-    drugs.push(d);
-    go(movePath(d, [wpos(d), entry.clone().lerp(conv, 0.45).add(j), conv.clone().add(j), pool.clone().add(j.multiplyScalar(0.6))], S(7.5 + i * 0.8)));
-    await wait(S(0.8));
-  }
-  await wait(S(5.5));
-  await say('S08-N03', 0.6);
+  await play('S08a', {
+    0.3: () => go((async () => {
+      for (let i = 0; i < 3; i++) {
+        const j = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(0.14 * cs / 0.45);
+        const d = spawn('A09_Omeprazole_Inactive', entry.clone().add(j), cs, stages.cell);
+        drugs.push(d);
+        go(movePath(d, [wpos(d), entry.clone().lerp(conv, 0.45).add(j), conv.clone().add(j), pool.clone().add(j.multiplyScalar(0.6))], S(10.5 + i * 0.6)));
+        await wait(S(0.9));
+      }
+    })()),
+    16.6: () => glowPulse(drugs, 2),                                   // protonated and trapped in the canaliculus
+  });
 
-  // 2 — close-up at the pump: acid activation, the hook, the S–S bond, the pump freezes
+  // 2 — close-up at the pump: acid activation -> sulfenamide -> covalent (S–S) bond to cysteine -> pump inhibited
   await fadeTo(1, 0.4);
   closeUpView(false);
   go(pumpLoop());
@@ -575,64 +629,74 @@ async function S08() {
   const waitPos = wpos(dock).add(U.clone().multiplyScalar(0.42)).add(R.multiplyScalar(-0.25));
   const inactive = spawn('A09_Omeprazole_Inactive', waitPos, 0.5, closeUp, { random: false });
   inactive.lookAt(wpos(camera));
+  let active = null;
   await fadeTo(0, 0.5);
-  await say('S08-N04', 0.1);
-  await tintTo(inactive, 1, 1.6, S(0.8), 0.15);                     // acid activates it: it brightens
-  const active = spawn('A09_Sulfenamide_Active', waitPos, 0.0001, closeUp, { random: false });
-  active.quaternion.copy(inactive.quaternion);
-  const sActive = 0.5 / wscale(closeUp);
-  await all(scaleTo(inactive, 0, S(0.6)), scaleTo(active, sActive, S(0.6)));
-  await wait(S(0.6));
-  go(say('S08-N05', 0.2));
-  const hook = find(active, 'A09_Sulfenamide_Active_ReactiveSulfur_Hook');
-  const hookOff = hook ? wpos(active).sub(wpos(hook)) : new THREE.Vector3();
-  const site = cys ? wpos(cys).add(U.clone().multiplyScalar(0.08)) : wpos(dock);
-  await moveTo(active, site.add(hookOff), S(2.6));
-  if (cys) {                                                          // the S–S (disulfide) bond forms
-    const h = hook ? wpos(hook) : wpos(active), c = wpos(cys);
-    const bond = spawn('A10_SS_Bond_1m', h, 1, closeUp, { random: false });
-    bond.quaternion.copy(wquat(closeUp).invert().multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().sub(h).normalize())));
-    const len = h.distanceTo(c) / wscale(closeUp), bx = bond.scale.x * 0.6;
-    bond.scale.set(bx, 0.001, bx);
-    await tween(S(0.9), (k) => bond.scale.set(bx, Math.max(0.001, len * smooth(k)), bx));
-  }
-  await wait(S(1.5));
-  pumpFrozen = true; morph(closeUpPump, 'Conformation_E2', 0);        // the pump freezes; H+ stops leaving
-  await say('S08-N06', 0.3);
-  setAcid(0.2);
-  await wait(S(2));
-  await say('S08-N07', 1.6);
+  await play('S08b', {
+    2.4: () => go(tintTo(inactive, 1, 1.6, S(1.6), 0.15)),            // the acid activates it: it brightens
+    6.3: () => {                                                       // the structure changes: prodrug -> active sulfenamide
+      active = spawn('A09_Sulfenamide_Active', waitPos, 0.0001, closeUp, { random: false });
+      active.quaternion.copy(inactive.quaternion);
+      go(scaleTo(inactive, 0, S(0.7))); go(scaleTo(active, 0.5 / wscale(closeUp), S(0.7)));
+    },
+    9.9: () => {                                                       // it moves so its reactive sulfur meets Cys813
+      if (!active) return;
+      const hook = find(active, 'A09_Sulfenamide_Active_ReactiveSulfur_Hook');
+      const off = hook ? wpos(active).sub(wpos(hook)) : new THREE.Vector3();
+      const site = cys ? wpos(cys).add(U.clone().multiplyScalar(0.08)) : wpos(dock);
+      go(moveTo(active, site.add(off), S(3.5)));
+    },
+    15.5: () => {                                                      // covalent disulfide (S–S) bond
+      if (!cys || !active) return;
+      const hook = find(active, 'A09_Sulfenamide_Active_ReactiveSulfur_Hook');
+      const h = hook ? wpos(hook) : wpos(active), c = wpos(cys);
+      const bond = spawn('A10_SS_Bond_1m', h, 1, closeUp, { random: false });
+      bond.quaternion.copy(wquat(closeUp).invert().multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().sub(h).normalize())));
+      const len = h.distanceTo(c) / wscale(closeUp), bx = bond.scale.x * 0.6;
+      bond.scale.set(bx, 0.001, bx);
+      go(tween(S(0.9), (k) => bond.scale.set(bx, Math.max(0.001, len * smooth(k)), bx)));
+    },
+    17.5: () => { pumpFrozen = true; morph(closeUpPump, 'Conformation_E2', 0); setAcid(0.2); },   // pump inhibited, acid falls
+  });
+  await wait(S(0.4));
 
-  // 3 — pull-back: the close-up shrinks into its place in the cell; signals still on, acid down
-  go(scaleTo(closeUpSlab, 0, S(0.8)));
-  closeUp.getObjectByName('Labels').visible = false;
-  const target = pumps[0];
-  stages.cell.visible = true; tag.visible = true;
-  for (const d of drugs) d.visible = false;
-  pumps.forEach((p) => p && (p.visible = p !== target));
-  if (target) {
-    const p0 = closeUp.position.clone(), q0 = closeUp.quaternion.clone(), s0 = closeUp.scale.x;
-    const p1 = wpos(target), q1 = wquat(target), s1 = wscale(target) * s0 / wscale(closeUpPump);
-    await tween(S(4.5), (k) => { const e = smooth(k); closeUp.position.copy(p0).lerp(p1, e); closeUp.quaternion.copy(q0).slerp(q1, e); closeUp.scale.setScalar(s0 + (s1 - s0) * e); });
-  }
-  stages.closeUp.visible = false;
-  pumps.forEach((p) => p && (p.visible = true));
-  for (const p of pumps) {                                            // every pump now carries a bound drug
-    const pd = p && find(p, 'A03_DrugDock_Lumen'); if (!pd) continue;
-    const m = spawn('A09_Sulfenamide_Active', wpos(pd), 0.9 * wscale(p), stages.cell, { random: false });
-    m.quaternion.copy(wquat(p));
-  }
-  await say('S08-N08', 1.6);
-  await say('S08-N09', 2.5);
+  // 3 — pull-back: the close-up shrinks into its place in the cell; the signals are still on, acid is down
+  const pullBack = async () => {
+    go(scaleTo(closeUpSlab, 0, S(0.8)));
+    closeUp.getObjectByName('Labels').visible = false;
+    const target = pumps[0];
+    stages.cell.visible = true; tag.visible = true;
+    for (const d of drugs) d.visible = false;
+    pumps.forEach((p) => p && (p.visible = p !== target));
+    if (target) {
+      const p0 = closeUp.position.clone(), q0 = closeUp.quaternion.clone(), s0 = closeUp.scale.x;
+      const p1 = wpos(target), q1 = wquat(target), s1 = wscale(target) * s0 / wscale(closeUpPump);
+      await tween(S(4.2), (k) => { const e = smooth(k); closeUp.position.copy(p0).lerp(p1, e); closeUp.quaternion.copy(q0).slerp(q1, e); closeUp.scale.setScalar(s0 + (s1 - s0) * e); });
+    }
+    stages.closeUp.visible = false;
+    pumps.forEach((p) => p && (p.visible = true));
+    for (const p of pumps) {                                           // every pump now carries a bound drug
+      const pd = p && find(p, 'A03_DrugDock_Lumen'); if (!pd) continue;
+      const m = spawn('A09_Sulfenamide_Active', wpos(pd), 0.9 * wscale(p), stages.cell, { random: false });
+      m.quaternion.copy(wquat(p));
+    }
+  };
+  await play('S08c', {
+    0: () => go(pullBack()),
+    2.5: () => glowPulse([routes.H2[0], rec.H2], 2),                   // histamine still binding (H2)
+    4.5: () => glowPulse([routes.Ca[0], routes.Ca[1], rec.M3, rec.CCK2], 2), // acetylcholine (and gastrin) still signalling
+    6.8: () => glowPulse(routes.H2.slice(4), 2),                       // cAMP still present
+    9.4: () => glowPulse(routes.Ca.slice(8, 17), 2),                       // calcium signalling still active
+  });
+  await wait(S(1.5));
 }
 async function S09() {
   showStage('cell'); setActive(); lightRoutes(); gauge.visible = true; setAcid(0.85, true); tag.visible = true;
   await fadeIn();
-  await say('S09-N01', 0.2);
+  await play('S09_N01');
   question.visible = true; answer = -1;
   let t = 0; while (answer < 0 && t < 20) { await wait(0.1); t += 0.1 * speed; }
   if (answer < 0) answer = 1;
-  if (answer !== 1) { await say('S09-N02', 0.3); answer = -1; t = 0; while (answer < 0 && t < 10) { await wait(0.1); t += 0.1 * speed; } }
+  if (answer !== 1) { await play('S09_N02'); answer = -1; t = 0; while (answer < 0 && t < 10) { await wait(0.1); t += 0.1 * speed; } }
   question.visible = false;
   // RUN: H2 blocked -> histamine route goes dark; the calcium route stays lit; acid falls only partly
   const hist = routes.H2;
@@ -642,15 +706,17 @@ async function S09() {
   await tintTo(hist, 1, 0.18, S(1.5));
   for (const o of hist) if (o?.userData.floaty) updaters.delete(o.userData.floaty);
   setAcid(0.5);
+  await wait(S(0.8));
+  await play('S09_N03');
   await wait(S(1.5));
-  await say('S09-N03', 2);
 }
 async function S10() {
   showStage('cards'); await fadeIn();
   lastInput = performance.now();
-  go((async () => { await say('S10-N01', 0.4); await say('S10-N02', 0.4); })());
   pressed = false;
-  while (!pressed && performance.now() - lastInput < 32000 / speed) await wait(0.1);
+  const done = play('S10'); go(done);
+  let finished = false; done.then(() => { finished = true; lastInput = performance.now(); }).catch(() => {});
+  while (!pressed && !(finished && performance.now() - lastInput > 20000 / speed)) await wait(0.1);   // RESET, or 20 s idle after the summary
 }
 
 const SCENES = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 The pump', S07], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10]];
@@ -741,7 +807,7 @@ async function setupVR() {
 // ------------------------------------------------------------------ loop
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   tickTweens(dt);
   for (const u of [...updaters]) u(dt, t);
   if (mixer && stages.clinic?.visible) mixer.update(dt);
