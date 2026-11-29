@@ -187,7 +187,11 @@ const subtitle = panel(0.86, 0.13, (g, W, H) => {
   wrapText(g, (subWho ? subWho + ': ' : '') + subText, W / 2, H / 2, W - 60, 44);
 }, 1100);
 subtitle.renderOrder = 20; subtitle.visible = false; scene.add(subtitle);
+// Captions: each scene pins them to a spot ABOVE its action (caption board), so they never cover what the learner watches.
+let capAnchor = null;                       // { pos: Vector3, w: metres }
+function setCaption(pos, w = 0.95) { capAnchor = pos ? { pos: pos.clone(), w } : null; }
 function subTarget() {
+  if (capAnchor) return capAnchor.pos.clone();
   const head = wpos(camera); const f = new THREE.Vector3(0, 0, -1).applyQuaternion(wquat(camera)); f.y = 0;
   if (f.lengthSq() < 1e-3) f.set(0, 0, -1); f.normalize();
   return head.add(f.multiplyScalar(1.5)).add(new THREE.Vector3(0, -0.62, 0));   // low in the view, out of the action
@@ -195,12 +199,14 @@ function subTarget() {
 function showSub(text, who = '') {
   if (!subsOn) return;
   subText = text; subWho = who; subtitle.userData.redraw();
-  if (!subtitle.visible) { subtitle.position.copy(subTarget()); subtitle.lookAt(wpos(camera)); }
+  subtitle.scale.setScalar(capAnchor ? capAnchor.w / 0.86 : 1);
+  if (!subtitle.visible || capAnchor) { subtitle.position.copy(subTarget()); subtitle.lookAt(wpos(camera)); }
   subtitle.visible = true;
 }
 function hideSub() { subtitle.visible = false; }
 updaters.add((dt) => {
   if (!subtitle.visible) return;
+  if (capAnchor) { subtitle.position.copy(capAnchor.pos); subtitle.lookAt(wpos(camera)); return; }
   subtitle.position.lerp(subTarget(), 1 - Math.exp(-3 * dt));
   const q = subtitle.quaternion.clone(); subtitle.lookAt(wpos(camera)); const q2 = subtitle.quaternion.clone();
   subtitle.quaternion.copy(q).slerp(q2, 1 - Math.exp(-4 * dt));
@@ -291,7 +297,7 @@ const setAcid = (v, instant = false) => { acidTarget = v; if (instant) { acid = 
 // cell state tag
 let tagText = 'PARIETAL CELL · RESTING';
 const tag = panel(0.62, 0.11, (g, W, H) => { roundRect(g, 0, 0, W, H, 24, COL.panel); g.fillStyle = COL.ink; g.font = `700 44px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tagText, W / 2, H / 2 + 2); }, 900);
-tag.visible = false; placeUI(tag, 0, 1.62, -2.3);
+tag.visible = false; placeUI(tag, 0, 1.98, -3.0);
 const setTag = (t) => { tagText = t; tag.userData.redraw(); };
 
 // tooltip for H+, K+, ATP (S07)
@@ -299,11 +305,60 @@ let tipText = '';
 const tip = panel(0.5, 0.12, (g, W, H) => { if (!tipText) return; roundRect(g, 0, 0, W, H, 22, COL.panel); g.fillStyle = COL.ink; g.font = `500 34px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; wrapText(g, tipText, W / 2, H / 2, W - 40, 40); }, 900);
 tip.visible = false; tip.renderOrder = 30; scene.add(tip);
 
+// ---------- labels: every molecule and structure is named, appearing as the narration mentions it
+function labelPanel(text, w = 0.22, color = 'rgba(10,16,22,0.9)') {
+  const h = w * 0.24;
+  const p = panel(w, h, (g, W, H) => {
+    roundRect(g, 0, 0, W, H, H * 0.45, color);
+    g.fillStyle = '#ffffff'; g.font = `600 ${Math.round(H * 0.5)}px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let fs = Math.round(H * 0.5); while (g.measureText(text).width > W - 30 && fs > 10) { fs -= 2; g.font = `600 ${fs}px ${UI_FONT}`; }
+    g.fillText(text, W / 2, H / 2 + 2);
+  }, 640);
+  p.renderOrder = 15; p.userData.billboard = true; return p;
+}
+// A tag floating above its target with a thin leader line. follow=true keeps it on a moving target.
+// Labels keep a constant apparent size (scaled with distance) and only the group being narrated is shown, so they never pile up.
+const pinsAll = new Set();
+let activeGroups = new Set(['places', 'always']);
+function focus(...names) { activeGroups = new Set(['always', ...names]); }
+updaters.add(() => {
+  const cam = wpos(camera);
+  for (const r of pinsAll) {
+    if (!r.g.parent) { pinsAll.delete(r); continue; }
+    const show = activeGroups.has(r.group);
+    r.g.visible = show && r.enabled;
+    if (!r.g.visible) continue;
+    const d = cam.distanceTo(wpos(r.p));
+    r.p.scale.setScalar(r.grow * Math.min(1.9, Math.max(0.85, d / 1.5)));
+  }
+});
+function pin(target, text, o = {}) {
+  if (!target) return null;
+  const { dy = 0.14, dx = 0, w = 0.22, parent = stages.cell, follow = false, group = 'always' } = o;
+  const g = new THREE.Group(); parent.add(g); spawned.push(g);
+  const p = labelPanel(text, w); g.add(p);
+  const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0.75, depthTest: false }));
+  line.renderOrder = 14; g.add(line);
+  const place = () => {
+    if (!g.parent || !target.parent) return;
+    const t = wpos(target), lp = t.clone().add(new THREE.Vector3(dx, dy, 0));
+    p.position.copy(g.worldToLocal(lp.clone()));
+    geo.setFromPoints([g.worldToLocal(lp.clone().add(new THREE.Vector3(0, -w * 0.12, 0))), g.worldToLocal(t.clone())]);
+  };
+  place();
+  const rec = { g, p, group, grow: 0.001, enabled: true }; pinsAll.add(rec); g.userData.pinRec = rec;
+  go(tween(0.35, (k) => { rec.grow = Math.max(0.001, smooth(k)); }));
+  if (follow) { const u = () => { if (!g.parent) return updaters.delete(u); place(); }; u.temp = true; updaters.add(u); }
+  return g;
+}
+
 // ------------------------------------------------------------------ asset loading
 const ASSETS = ['A01_ParietalCell_Kit', 'A03_ProtonPump_HK_ATPase', 'A03_ProtonPump_HK_ATPase_LOD1', 'A03_MembraneSlab_CloseUp',
   'A02_Receptor_H2', 'A02_Receptor_M3', 'A02_Receptor_CCK2', 'A15_Gs', 'A15_Gq', 'A15_AdenylylCyclase', 'A15_PLC', 'A15_IP3',
   'A06_Histamine', 'A06_Acetylcholine', 'A06_Gastrin', 'A07_cAMP', 'A07_Ca2plus', 'A07_PKA', 'A07_PKC',
-  'A08_Hplus', 'A08_Kplus', 'A08_ATP', 'A08_ADP', 'A09_Omeprazole_Inactive', 'A09_Sulfenamide_Active', 'A10_SS_Bond_1m', 'A11_Clinic_Room_Patient'];
+  'A08_Hplus', 'A08_Kplus', 'A08_ATP', 'A08_ADP', 'A09_Omeprazole_Inactive', 'A09_Sulfenamide_Active', 'A10_SS_Bond_1m', 'A11_Clinic_Room_Patient',
+  'A14_BloodVessel_Segment', 'A16_CarbonicAnhydrase', 'A16_Clminus', 'A16_HCO3minus', 'A15_DAG'];
 const T = {};          // templates
 let clinicAnim = null;
 async function loadAll() {
@@ -330,6 +385,7 @@ const stages = {};
 const MS = 0.4;              // pumps inside the cell kit
 const RMS = 0.7;             // receptors, G proteins and signals: shown larger so they read at table distance (not to scale)
 const CELL = 0.45;           // 6 m kit -> 2.7 m table-top diorama
+let vessel = null, clinicCap = null;
 let kit, sockets = {}, pumps = [], pumpSockets = [], sacs = [], microvilli, rec = {};
 let closeUp, closeUpPump, closeUpSlab;
 let mixer = null;
@@ -352,6 +408,8 @@ function buildStages() {
   }
   stages.clinic.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(clinic); clinic.position.y -= box.min.y;
+  stages.clinic.updateMatrixWorld(true);
+  if (patient) { const pb = new THREE.Box3().setFromObject(patient); const c = pb.getCenter(new THREE.Vector3()); clinicCap = new THREE.Vector3(c.x, pb.max.y + 0.42, c.z + 0.25); }
   clinic.traverse((o) => { if (o.isMesh && o.material && o.material.transparent === false) o.material.side = THREE.FrontSide; });
   const clips = T['A11_Clinic_Room_Patient'].userData.animations;
   if (clips && clips.length) { mixer = new THREE.AnimationMixer(clinic); mixer.clipAction(clips[0]).play(); }
@@ -379,6 +437,10 @@ function buildStages() {
   pumps = pumpSockets.map((s) => atSocket('A03_ProtonPump_HK_ATPase_LOD1', s, [0, 0, 0], MS));
   sacs = findAll(kit, 'A04_Tubulovesicle_').filter((s) => !s.name.includes('StoredPump') && /A04_Tubulovesicle_\d\d$/.test(s.name));
   microvilli = find(kit, 'A05_Canaliculus_Microvilli');
+  // capillary along the blood side: the drug (and the signals) arrive from here
+  vessel = clone('A14_BloodVessel_Segment'); kit.add(vessel); vessel.scale.setScalar(0.75); vessel.position.set(0, 0.3, 3.15);
+  const rbc = find(vessel, 'A14_RedBloodCells');
+  if (rbc) { const x0 = rbc.position.x; updaters.add((dt, t) => { if (stages.cell.visible) rbc.position.x = x0 + ((t * 0.25) % 1.2) - 0.6; }); }
 
   // S07/S08 pump close-up, 1:1 molecular scale
   closeUp = stages.closeUp; closeUp.position.set(0, 1.45, -1.7);
@@ -430,8 +492,8 @@ function addCloseUpLabels() {
   const loc = (o) => closeUp.worldToLocal(wpos(o));
   if (hL) L.add(labelAt('H+ OUT ↑', 'rgba(190,46,40,0.92)', loc(hL).add(new THREE.Vector3(-0.34, 0.24, 0.05))));
   if (kC) L.add(labelAt('K+ IN ↓', 'rgba(38,140,76,0.92)', loc(kC).add(new THREE.Vector3(0.38, -0.22, 0.05))));
-  L.add(labelAt('Secretory channel (stomach side)', 'rgba(15,20,27,0.85)', new THREE.Vector3(0, 0.66, 0), 0.5, 0.08));
-  L.add(labelAt('Inside the cell', 'rgba(15,20,27,0.85)', new THREE.Vector3(0, -0.68, 0), 0.3, 0.08));
+  L.add(labelAt('Secretory channel (stomach side)', 'rgba(15,20,27,0.85)', new THREE.Vector3(-0.75, 0.45, 0), 0.5, 0.08));
+  L.add(labelAt('Inside the cell', 'rgba(15,20,27,0.85)', new THREE.Vector3(-0.75, -0.45, 0), 0.3, 0.08));
 }
 updaters.add(() => { scene.traverseVisible((o) => { if (o.userData.billboard) o.lookAt(wpos(camera)); }); });
 
@@ -466,6 +528,8 @@ function cleanWorld() {
   showStage(null);
   for (const u of [activateBtn, question, gauge, tag, tip]) u.visible = false;
   if (typeof contBtn !== 'undefined') { contBtn.visible = false; waitingContinue = false; }
+  capAnchor = null;
+  if (typeof pinsAll !== 'undefined') { pinsAll.clear(); activeGroups = new Set(['places', 'always']); }
   pressed = false; answer = -1; pumpFrozen = true;
   routes = { H2: [], Ca: [] };
 }
@@ -557,12 +621,13 @@ const fadeIn = () => fadeTo(0, 0.6);
 let mode = 'showcase', waitingContinue = false;
 const contBtn = button('CONTINUE  ›', 0.3, 0.075, () => { pressed = true; }, 52);
 contBtn.visible = false; contBtn.renderOrder = 21; scene.add(contBtn);
-updaters.add((dt) => { if (!contBtn.visible) return; const t = subTarget().add(new THREE.Vector3(0, -0.12, 0)); contBtn.position.lerp(t, 1 - Math.exp(-3 * dt)); contBtn.lookAt(wpos(camera)); });
+const contTarget = () => subTarget().add(new THREE.Vector3(0, -(capAnchor ? 0.12 * capAnchor.w / 0.86 : 0.12), 0));
+updaters.add((dt) => { if (!contBtn.visible) return; contBtn.scale.setScalar(capAnchor ? capAnchor.w / 0.86 : 1); contBtn.position.lerp(contTarget(), 1 - Math.exp(-3 * dt)); contBtn.lookAt(wpos(camera)); });
 // Full lesson: every beat waits for the learner (trigger anywhere, or the CONTINUE button). Showcase: short pause only.
 async function step(showcasePause = 0.6) {
   if (mode !== 'full') { await wait(S(showcasePause)); return; }
   pressed = false; waitingContinue = true;
-  contBtn.position.copy(subTarget().add(new THREE.Vector3(0, -0.12, 0))); contBtn.visible = true;
+  contBtn.position.copy(contTarget()); contBtn.visible = true;
   try { while (!pressed) await wait(0.1); } finally { contBtn.visible = false; waitingContinue = false; pressed = false; }
 }
 async function waitPress(auto = 0) { pressed = false; let t = 0; while (!pressed && (!auto || t < auto)) { await wait(0.1); t += 0.1 * speed; } pressed = false; }
@@ -576,11 +641,37 @@ async function S00() {
   currentAudio?.pause(); hideSub();
 }
 async function S01() {
-  showStage('clinic'); await fadeIn();
+  showStage('clinic'); setCaption(clinicCap, 0.9); await fadeIn();
   await wait(S(1.2));                                                  // let the learner take in the room first
   await play('S01_P01'); await wait(S(0.6));
   if (mode === 'full') { await play('S01_P02'); await wait(S(0.8)); await play('S01_N01'); await step(); }
   await play('S01_N02'); await step(0.8);
+}
+const CELL_CAP = new THREE.Vector3(0, 1.5, -2.75), CLOSE_CAP = new THREE.Vector3(0, 2.1, -2.1);
+const kitPt = (x, y, z) => kit.localToWorld(new THREE.Vector3(x, y, z));   // a point in cell-kit coordinates
+function labelPlaces() {
+  pin(vessel, 'Capillary (blood)', { dy: 0.2, dx: -0.55, w: 0.24, group: 'places' });
+  const canal = find(kit, 'A01_Lumen_Canaliculus');
+  if (canal) { const t = new THREE.Object3D(); stages.cell.add(t); spawned.push(t); setWorldPos(t, new THREE.Box3().setFromObject(canal).getCenter(new THREE.Vector3())); pin(t, 'Secretory canaliculus (acid channel)', { dy: 0.32, w: 0.34, group: 'places' }); }
+  pin(find(kit, 'A01_Nucleus'), 'Nucleus', { dy: 0.25, w: 0.16, group: 'places' });
+}
+function labelH2Route() {
+  pin(routes.H2[0], 'Histamine', { dy: 0.1, dx: 0.06, group: 'H2' });
+  pin(rec.H2, 'H2 receptor', { dy: 0.24, dx: 0.12, group: 'H2' });
+  pin(rec.Gs, 'Gs protein', { dy: 0.13, dx: 0.04, w: 0.18, group: 'H2' });
+  pin(rec.AC, 'Adenylyl cyclase', { dy: 0.22, w: 0.24, group: 'H2' });
+  pin(routes.H2[4], 'cAMP', { dy: 0.12, w: 0.14, group: 'H2' });
+}
+function labelCaRoute() {
+  pin(routes.Ca[0], 'Acetylcholine', { dy: 0.1, dx: -0.04, group: 'Ca' });
+  pin(rec.M3, 'M3 receptor', { dy: 0.24, dx: -0.08, group: 'Ca' });
+  pin(routes.Ca[1], 'Gastrin', { dy: 0.1, dx: 0.04, w: 0.16, group: 'Ca' });
+  pin(rec.CCK2, 'CCK2 receptor', { dy: 0.24, dx: 0.06, group: 'Ca' });
+  pin(rec.GqM3, 'Gq protein', { dy: 0.13, w: 0.18, group: 'Ca' });
+  pin(rec.PLCM3, 'Phospholipase C', { dy: 0.2, w: 0.24, group: 'Ca' });
+  pin(routes.Ca[17], 'IP3', { dy: 0.1, w: 0.12, group: 'Ca' });
+  pin(anchor('CaStore'), 'Ca\u00b2\u207a store (ER)', { dy: 0.2, w: 0.24, group: 'Ca' });
+  pin(routes.Ca[8], 'Ca\u00b2\u207a', { dy: 0.1, w: 0.12, group: 'Ca' });
 }
 function glowPulse(objs, times = 2) {
   return go((async () => { for (let i = 0; i < times; i++) { await tintTo(objs, 1, 1.5, S(0.45), 0.12); await tintTo(objs, 1.5, 1, S(0.45)); } })());
@@ -589,20 +680,23 @@ async function S06() {
   showStage('cell'); setResting(); gauge.visible = true; setAcid(0.12, true); tag.visible = true;
   lightRoutes();
   const bg = cellBackground(); tint(bg, 0.45);
+  setCaption(CELL_CAP, 1.15);
   await fadeIn();
+  labelPlaces();
   const conv = wpos(anchor('Convergence')), cs = cellScale();
   let pka, pkc;
   await play('S06a', {
-    4.1: () => glowPulse(routes.H2),                                   // histamine -> cAMP route
-    7.0: () => glowPulse(routes.Ca),                                   // ACh + gastrin -> calcium route
+    4.1: () => { glowPulse(routes.H2); labelH2Route(); focus('places', 'H2'); },   // histamine -> cAMP route
+    7.0: () => { glowPulse(routes.Ca); labelCaRoute(); focus('places', 'Ca'); },   // ACh + gastrin -> calcium route
     11.4: () => {                                                      // PKA and PKC converge on the pump machinery
       pka = spawn('A07_PKA', wpos(anchor('PKA_Start')), RMS * cs, stages.cell, { random: false });
       pkc = spawn('A07_PKC', wpos(anchor('PKC_Start')), RMS * cs, stages.cell, { random: false });
       for (const o of [pka, pkc]) o.lookAt(wpos(camera));
       const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), conv.clone().sub(wpos(camera))).normalize().multiplyScalar(0.06 * cs / 0.45);
       go(moveTo(pka, conv.clone().add(side), S(5))); go(moveTo(pkc, conv.clone().sub(side), S(5)));
+      pin(pka, 'PKA', { dy: 0.1, w: 0.12, follow: true, group: 'kinase' }); pin(pkc, 'PKC', { dy: 0.1, w: 0.12, follow: true, group: 'kinase' }); focus('places', 'kinase');
     },
-    23.7: () => glowPulse(sacs, 2),                                    // pumps stored in tubulovesicles
+    23.7: () => { glowPulse(sacs, 2); pin(sacs[0], 'Tubulovesicles (stored pumps)', { dy: 0.2, w: 0.32, group: 'sacs' }); focus('places', 'sacs'); },
   });
   await step(0.2);
   hideSub(); await wait(S(4.5));                                       // silent hold (deliberate, Build Guide)
@@ -614,7 +708,7 @@ async function S06() {
       const n = Math.min(sacs.length, pumpSockets.length);
       for (let i = 0; i < n; i++) go(fuseSac(sacs[i], pumpSockets[i], pumps[i], i * 0.3));
     },
-    7.1: () => { setTag('PARIETAL CELL · ACTIVE'); setAcid(0.55); },
+    7.1: () => { setTag('PARIETAL CELL · ACTIVE'); setAcid(0.55); pin(pumps[2], 'Proton pumps (H\u207a/K\u207a-ATPase)', { dy: 0.2, w: 0.34, group: 'pumps' }); focus('places', 'pumps'); },
   });
   await wait(S(2.2));
   await step(0.2);
@@ -632,7 +726,7 @@ function closeUpView(labels) {
   closeUp.getObjectByName('Labels').visible = labels;
 }
 async function S07() {
-  closeUpView(true); gauge.visible = true; setAcid(0.55, true);
+  closeUpView(true); gauge.visible = true; setAcid(0.55, true); setCaption(CLOSE_CAP, 0.95);
   await fadeIn();
   go(pumpLoop());
   await wait(S(1.0));
@@ -647,26 +741,45 @@ async function S07() {
 async function S08() {
   // 1 — in the cell: omeprazole arrives through the blood, crosses the cell and is trapped in the acidic canaliculus
   showStage('cell'); setActive(); lightRoutes(); gauge.visible = true; setAcid(0.85, true); tag.visible = true;
+  setCaption(CELL_CAP, 1.15);
   await fadeIn();
-  const cs = cellScale(), entry = wpos(anchor('DrugEntry_Blood')), pool = wpos(anchor('Lumen_Pool')), conv = wpos(anchor('Convergence'));
-  const drugs = [];
+  labelPlaces();
+  const cs = cellScale(), pool = wpos(anchor('Lumen_Pool')), conv = wpos(anchor('Convergence'));
+  const drugs = [], drugLabels = [];
+  // each molecule: carried along the capillary -> leaves the blood -> crosses the basolateral membrane -> crosses the cell -> the acidic canaliculus
+  const journey = async (i) => {
+    const x = -0.35 + i * 0.32, j = new THREE.Vector3((Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.06);
+    const d = spawn('A09_Omeprazole_Inactive', kitPt(-1.4 + i * 0.1, 0.3, 3.15), cs, stages.cell);
+    drugs.push(d);
+    if (i === 0) drugLabels.push(pin(d, 'Omeprazole (inactive prodrug)', { dy: 0.12, w: 0.3, follow: true }));
+    await movePath(d, [wpos(d), kitPt(-0.9 + i * 0.2, 0.32, 3.12), kitPt(x - 0.2, 0.32, 3.1)], S(2.8));          // flowing in the blood
+    await movePath(d, [wpos(d), kitPt(x, 0.36, 2.75), kitPt(x, 0.36, 2.5)], S(3.0));                                  // leaves the capillary
+    await movePath(d, [wpos(d), kitPt(x, 0.36, 2.3), kitPt(x, 0.36, 2.05)], S(1.6));                                  // crosses the cell membrane
+    await wait(S(0.8));
+    await movePath(d, [wpos(d), conv.clone().add(j), pool.clone().add(j.clone().multiplyScalar(4))], S(4.2));         // to the acidic canaliculus
+  };
   await play('S08a', {
-    0.3: () => go((async () => {
-      for (let i = 0; i < 3; i++) {
-        const j = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(0.14 * cs / 0.45);
-        const d = spawn('A09_Omeprazole_Inactive', entry.clone().add(j), cs, stages.cell);
-        drugs.push(d);
-        go(movePath(d, [wpos(d), entry.clone().lerp(conv, 0.45).add(j), conv.clone().add(j), pool.clone().add(j.multiplyScalar(0.6))], S(10.5 + i * 0.6)));
-        await wait(S(0.9));
+    0.3: () => { for (let i = 0; i < 3; i++) go((async () => { await wait(S(i * 0.45)); await journey(i); })()); },
+    16.6: () => {                                                      // protonated (gains H+) and trapped
+      glowPulse(drugs, 2);
+      drugs.forEach((d, i) => {
+        const h = spawn('A08_Hplus', wpos(d).add(new THREE.Vector3(0.05, 0.12, -0.05)), 0.5 * cs, stages.cell, { random: false });
+        go(moveTo(h, wpos(d).add(new THREE.Vector3(0.02, 0.03, 0)), S(0.9)));
+        if (i === 0) drugLabels.push(pin(h, 'Gains H\u207a: protonated, trapped', { dy: 0.1, w: 0.34, follow: true }));
+      });
+    },
+    21.5: () => {                                                      // it accumulates: concentrated in the canaliculus
+      for (let i = 0; i < 5; i++) {
+        const d = spawn('A09_Omeprazole_Inactive', pool.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.2, (Math.random() - 0.3) * 0.08, (Math.random() - 0.5) * 0.25)), 0.0001, stages.cell);
+        go(scaleTo(d, cs / wscale(stages.cell), S(0.8 + i * 0.2)));
       }
-    })()),
-    16.6: () => glowPulse(drugs, 2),                                   // protonated and trapped in the canaliculus
+    },
   });
   await step(0.3);
 
   // 2 — close-up at the pump: acid activation -> sulfenamide -> covalent (S–S) bond to cysteine -> pump inhibited
   await fadeTo(1, 0.4);
-  closeUpView(false);
+  closeUpView(false); setCaption(CLOSE_CAP, 0.95);
   go(pumpLoop());
   const dock = find(closeUpPump, 'A03_DrugDock_Lumen') || closeUpPump, cys = find(closeUpPump, 'A03_Cys813_Site');
   const U = up(closeUpPump), R = new THREE.Vector3(1, 0, 0).applyQuaternion(wquat(closeUpPump));
@@ -674,6 +787,7 @@ async function S08() {
   const inactive = spawn('A09_Omeprazole_Inactive', waitPos, 0.5, closeUp, { random: false });
   inactive.lookAt(wpos(camera));
   let active = null;
+  pin(inactive, 'Omeprazole (prodrug)', { dy: 0.17, w: 0.26, parent: closeUp });
   await fadeTo(0, 0.5);
   await play('S08b', {
     2.4: () => go(tintTo(inactive, 1, 1.6, S(1.6), 0.15)),            // the acid activates it: it brightens
@@ -681,6 +795,7 @@ async function S08() {
       active = spawn('A09_Sulfenamide_Active', waitPos, 0.0001, closeUp, { random: false });
       active.quaternion.copy(inactive.quaternion);
       go(scaleTo(inactive, 0, S(0.7))); go(scaleTo(active, 0.5 / wscale(closeUp), S(0.7)));
+      pin(active, 'Active sulfenamide', { dy: 0.17, w: 0.26, parent: closeUp, follow: true });
     },
     9.9: () => {                                                       // it moves so its reactive sulfur meets Cys813
       if (!active) return;
@@ -688,6 +803,7 @@ async function S08() {
       const off = hook ? wpos(active).sub(wpos(hook)) : new THREE.Vector3();
       const site = cys ? wpos(cys).add(U.clone().multiplyScalar(0.08)) : wpos(dock);
       go(moveTo(active, site.add(off), S(3.5)));
+      if (cys) pin(cys, 'Cysteine 813 (Cys813)', { dy: -0.02, dx: 0.32, w: 0.28, parent: closeUp });
     },
     15.5: () => {                                                      // covalent disulfide (S–S) bond
       if (!cys || !active) return;
@@ -698,19 +814,23 @@ async function S08() {
       const len = h.distanceTo(c) / wscale(closeUp), bx = bond.scale.x * 0.6;
       bond.scale.set(bx, 0.001, bx);
       go(tween(S(0.9), (k) => bond.scale.set(bx, Math.max(0.001, len * smooth(k)), bx)));
+      pin(bond, 'Covalent disulfide (S\u2013S) bond', { dy: 0.1, dx: -0.3, w: 0.34, parent: closeUp });
     },
-    17.5: () => { pumpFrozen = true; morph(closeUpPump, 'Conformation_E2', 0); setAcid(0.2); },   // pump inhibited, acid falls
+    17.5: () => { pumpFrozen = true; morph(closeUpPump, 'Conformation_E2', 0); setAcid(0.2); pin(closeUpPump, 'Pump blocked: no more H\u207a out', { dy: -0.72, w: 0.36, parent: closeUp }); },   // pump inhibited, acid falls
   });
   await wait(S(1.2));
   await step(0.3);
 
   // 3 — pull-back: the close-up shrinks into its place in the cell; the signals are still on, acid is down
   const pullBack = async () => {
+    setCaption(CELL_CAP, 1.15);
+    for (const o of spawned) if (o.parent === closeUp && o.isGroup) o.visible = false;   // close-up labels off while we pull back
     go(scaleTo(closeUpSlab, 0, S(0.8)));
     closeUp.getObjectByName('Labels').visible = false;
     const target = pumps[0];
     stages.cell.visible = true; tag.visible = true;
     for (const d of drugs) d.visible = false;
+    for (const l of drugLabels) if (l) l.visible = false;
     pumps.forEach((p) => p && (p.visible = p !== target));
     if (target) {
       const p0 = closeUp.position.clone(), q0 = closeUp.quaternion.clone(), s0 = closeUp.scale.x;
@@ -737,7 +857,9 @@ async function S08() {
 }
 async function S09() {
   showStage('cell'); setActive(); lightRoutes(); gauge.visible = true; setAcid(0.85, true); tag.visible = true;
+  setCaption(CELL_CAP, 1.15);
   await fadeIn();
+  labelH2Route(); labelCaRoute(); focus('places', 'H2');
   await play('S09_N01');
   question.visible = true; answer = -1;
   let t = 0; while (answer < 0 && t < 20) { await wait(0.1); t += 0.1 * speed; }
@@ -748,11 +870,12 @@ async function S09() {
   const hist = routes.H2;
   for (const o of hist) if (o?.userData.pulse) o.visible = false;      // histamine can no longer bind
   const pk = find(rec.H2, 'A02_Receptor_H2_LigandPocket');
-  if (pk) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.05, 6, 12), new THREE.MeshStandardMaterial({ color: 0x737a82, roughness: 0.5 })); stages.cell.add(b); spawned.push(b); setWorldPos(b, wpos(pk)); setWorldScale(b, RMS * cellScale() / 0.45); }
+  if (pk) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.05, 6, 12), new THREE.MeshStandardMaterial({ color: 0x737a82, roughness: 0.5 })); stages.cell.add(b); spawned.push(b); setWorldPos(b, wpos(pk)); setWorldScale(b, RMS * cellScale() / 0.45); pin(b, 'H2 blocked', { dy: 0.1, dx: 0.1, w: 0.18 }); }
   await tintTo(hist, 1, 0.18, S(1.5));
   for (const o of hist) if (o?.userData.floaty) updaters.delete(o.userData.floaty);
   setAcid(0.5);
   await wait(S(0.8));
+  focus('places', 'Ca');                                               // the calcium route is still working
   await play('S09_N03');
   await wait(S(1.5));
   await step(0.3);
