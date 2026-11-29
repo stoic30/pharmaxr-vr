@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.5 · 29 Nov 2026';
+const VERSION = 'v0.6 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -250,6 +250,7 @@ async function say(id, pause = 0.35) {
   if (my !== epoch) throw CANCEL;
   const dur = a && isFinite(a.duration) ? a.duration : Math.max(1.6, text.split(' ').length / 2.6);
   showSub(text, who);
+  if (who === 'Patient') PT.talk = a && ENV[id] ? { audio: a, env: ENV[id] } : { fake: true, until: performance.now() / 1000 + dur / speed };
   if (a) { try { currentAudio?.pause(); a.currentTime = 0; currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
   try { await wait((dur + pause) / speed); } finally { hideSub(); }
 }
@@ -285,6 +286,7 @@ async function play(id, cues = {}) {
   if (my !== epoch) throw CANCEL;                                     // scene changed while the audio was loading
   const dur = a && isFinite(a.duration) ? a.duration : c.dur;
   if (a) { try { currentAudio?.pause(); a.currentTime = 0; a.playbackRate = Math.min(speed, 4); currentAudio = a; a.play().catch(() => {}); } catch (e) {} }
+  if (c.who === 'Patient') PT.talk = a ? { audio: a, env: ENV[id] } : { fake: true, until: performance.now() / 1000 + dur / speed };
   const times = Object.keys(cues).map(Number).sort((x, y) => x - y); let ci = 0, si = -1, t = 0;
   const playing = () => a && !a.paused && !a.ended && a.currentTime > 0;
   try {
@@ -383,7 +385,7 @@ const ASSETS = ['A01_ParietalCell_Kit', 'A03_ProtonPump_HK_ATPase', 'A03_ProtonP
   'A06_Histamine', 'A06_Acetylcholine', 'A06_Gastrin', 'A07_cAMP', 'A07_Ca2plus', 'A07_PKA', 'A07_PKC',
   'A08_Hplus', 'A08_Kplus', 'A08_ATP', 'A08_ADP', 'A09_Omeprazole_Inactive', 'A09_Sulfenamide_Active', 'A10_SS_Bond_1m', 'A11_Clinic_Room_Patient',
   'A14_BloodVessel_Segment', 'A16_CarbonicAnhydrase', 'A16_Clminus', 'A16_HCO3minus', 'A15_DAG',
-  'A01b_ParietalCell_Cutaway', 'A13_Gland_Resting', 'A12_Oesophagus_Stomach_Torso', 'A14_ECL_Cell', 'A14_Nerve_Ending'];
+  'A01b_ParietalCell_Cutaway', 'A13_Gland_Resting', 'A12_Oesophagus_Stomach_Torso', 'A14_ECL_Cell', 'A14_Nerve_Ending', 'A11b_Patient'];
 const T = {};          // templates
 let clinicAnim = null;
 async function loadAll() {
@@ -436,6 +438,8 @@ function buildStages() {
   stages.clinic.updateMatrixWorld(true);
   clinicPatient = patient;
   if (patient) { const pb = new THREE.Box3().setFromObject(patient); const c = pb.getCenter(new THREE.Vector3()); clinicCap = new THREE.Vector3(c.x, pb.max.y + 0.42, c.z + 0.25); }
+  const head = buildPatient(patient);
+  if (head && head !== PT.root) { const hp = wpos(head); clinicPatient = head; clinicCap = new THREE.Vector3(hp.x, hp.y + 0.5, hp.z + 0.25); }
   clinic.traverse((o) => { if (o.isMesh && o.material && o.material.transparent === false) o.material.side = THREE.FrontSide; });
   const clips = T['A11_Clinic_Room_Patient'].userData.animations;
   if (clips && clips.length) { mixer = new THREE.AnimationMixer(clinic); mixer.clipAction(clips[0]).play(); }
@@ -917,6 +921,85 @@ async function S05() {
 }
 
 
+
+// ------------------------------------------------------------------ the patient: Microsoft Rocketbox avatar (MIT), seated idles, hand on chest, drinking, lip movement from the recorded voice
+const ENV = {"S01_P01": "0013;WHJOOJXXWVWWXUXWS<?PODDOSSRNPSUO;6:@QS@=MVNE234300039:=BMXXXXQHFFFDACAA79A?96UXUH?:AC8>:3322211115>BJKG:0CVVF<>8EDECNPG:;8<BAAD<43=DIF<9773000000111111111111111000", "S01_P02": "1111<B;B5>BTXXWFKLXD;MTOWXTR?9CQLMLLEDHNMJE=@HLPNJECB?;42111115:@=AF<TPG8=:TQJHBMOM601<2EOH?BE@K@33LC@:CEDB;:>@AC?;76641000000"};
+const PT = { root: null, mixer: null, acts: {}, cur: null, body: null, dict: null, glass: null, talk: null, mood: 'pain', blinkT: 2 };
+const UPPER = /Spine2|Neck|Head|Clavicle|UpperArm|Forearm|Hand|Finger/;
+function buildPatient(old) {
+  const tpl = T['A11b_Patient']; if (!tpl || !old) return null;
+  const root = tpl; stages.clinic.add(root);                    // single instance: used directly (skinned meshes are not cloned)
+  const clips = tpl.userData.animations || [];
+  const mixer = new THREE.AnimationMixer(root);
+  const get = (n) => clips.find((c) => c.name === n);
+  for (const n of ['sit_nervous', 'sit_chest', 'sit_relaxed', 'sit_talk']) if (get(n)) PT.acts[n] = mixer.clipAction(get(n));
+  // seated drinking: the drink animation's upper body (one sip) on top of the seated legs
+  const dr = get('drink'), base = get('sit_nervous');
+  if (dr && base) {
+    const sip = THREE.AnimationUtils.subclip(dr, 'sip', 75, 330, 30);
+    const up = sip.tracks.filter((t) => UPPER.test(t.name.split('.')[0]));
+    const low = base.tracks.filter((t) => !UPPER.test(t.name.split('.')[0]));
+    PT.acts.drink = mixer.clipAction(new THREE.AnimationClip('drink_seated', sip.duration, [...low, ...up]));
+    PT.acts.drink.setLoop(THREE.LoopOnce, 1); PT.acts.drink.clampWhenFinished = true;
+  }
+  PT.root = root; PT.mixer = mixer;
+  root.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; if (o.morphTargetDictionary && !PT.body) { PT.body = o; PT.dict = o.morphTargetDictionary; } } });
+  PT.glass = find(root, 'Patient_Glass'); if (PT.glass) PT.glass.visible = false;
+  // sit him exactly where the old seated patient sat: same hips, same facing, feet on the floor
+  const olds = findAll(stages.clinic, 'A11_Patient_'), pts = [];
+  stages.clinic.updateMatrixWorld(true);
+  for (const m of olds) if (m.isMesh) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 3) pts.push(new THREE.Vector3().fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld)); }
+  const floorY = Math.min(...pts.map((p) => p.y));
+  const avg = (a) => a.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, a.length));
+  const feet = avg(pts.filter((p) => p.y < floorY + 0.1)), band = pts.filter((p) => p.y > floorY + 0.42 && p.y < floorY + 0.62);
+  const fwd = feet.clone().sub(avg(band)); fwd.y = 0; fwd.normalize();
+  const proj = band.map((p) => p.dot(fwd)).sort((a, b) => a - b), cut = proj[Math.floor(proj.length * 0.15)] ?? 0;
+  const hips = avg(band.filter((p) => p.dot(fwd) <= cut)).add(fwd.clone().multiplyScalar(0.1));
+  olds.forEach((o) => (o.visible = false));
+  PT.acts.sit_nervous?.play(); mixer.update(0.01);
+  root.rotation.y = Math.atan2(fwd.x, fwd.z);
+  root.updateMatrixWorld(true);
+  const pel = wpos(find(root, 'Bip01_Pelvis') || root);
+  root.position.x += hips.x - pel.x; root.position.z += hips.z - pel.z;
+  root.updateMatrixWorld(true); PT.body?.computeBoundingBox();
+  const nb = new THREE.Box3().setFromObject(root, true); root.position.y += floorY - nb.min.y;
+  root.updateMatrixWorld(true);
+  PT.cur = PT.acts.sit_nervous;
+  updaters.add(patientTick);
+  return find(root, 'Bip01_Head') || root;
+}
+function pose(name, fade = 0.8) {
+  const a = PT.acts[name]; if (!a || a === PT.cur) return a;
+  a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.play();
+  if (PT.cur) PT.cur.crossFadeTo(a, fade, false);
+  PT.cur = a; return a;
+}
+function morph1(n, v) { const i = PT.dict?.[n]; if (i !== undefined) PT.body.morphTargetInfluences[i] = v; }
+let _open = 0;
+function patientTick(dt, t) {
+  if (!PT.root || !stages.clinic.visible) return;
+  PT.mixer.update(dt);
+  // mouth: follows the loudness of his recorded voice (or a gentle pattern for lines not yet recorded)
+  let target = 0; const k = PT.talk;
+  if (k) {
+    if (k.audio && !k.audio.paused && k.env) { const i = Math.floor(k.audio.currentTime * 30); target = i < k.env.length ? (k.env.charCodeAt(i) - 48) / 40 : 0; }
+    else if (k.fake && performance.now() / 1000 < k.until) target = 0.35 + 0.3 * Math.sin(t * 13) * Math.sin(t * 5.3);
+  }
+  _open += (target - _open) * Math.min(1, dt * 18);
+  const o = Math.max(0, _open);
+  morph1('AK_25_JawOpen', o * 0.55); morph1('AA_VI_10_aa', o * 0.5); morph1('AA_VI_13_O', o * 0.25 * (0.5 + 0.5 * Math.sin(t * 7)));
+  morph1('AA_VI_11_E', o * 0.2 * (0.5 + 0.5 * Math.cos(t * 9)));
+  // expression: discomfort while he complains; at ease when he is better
+  const pain = PT.mood === 'pain' ? 1 : 0, ok = PT.mood === 'better' ? 1 : 0;
+  morph1('AK_03_BrowInnerUp', 0.45 * pain); morph1('AK_30_MouthFrownLeft', 0.3 * pain); morph1('AK_31_MouthFrownRight', 0.3 * pain);
+  morph1('AK_44_MouthSmileLeft', 0.4 * ok); morph1('AK_45_MouthSmileRight', 0.4 * ok);
+  // blink every few seconds
+  PT.blinkT -= dt; let bl = 0;
+  if (PT.blinkT < 0.15) bl = Math.sin(Math.max(0, PT.blinkT) / 0.15 * Math.PI);
+  if (PT.blinkT <= 0) PT.blinkT = 2.5 + Math.random() * 3;
+  morph1('AK_09_EyeBlinkLeft', bl); morph1('AK_10_EyeBlinkRight', bl);
+}
+
 // ------------------------------------------------------------------ full lesson: choose the medicine, the drug's journey, once a day, back to the patient
 let clinicPatient = null, choice = null, journey = null, choiceOpen = false;
 const sized = (name, size, parent) => {                       // clone an asset scaled so its largest side = size (m)
@@ -1041,7 +1124,7 @@ function wrapText2(g, text, x, y, maxW, lh) {
   lines.push(line); lines.forEach((l, i) => g.fillText(l, x, y + (i - (lines.length - 1) / 2) * lh));
 }
 async function S08choice() {
-  showStage('clinic'); setCaption(clinicCap, 0.9); const C = choice;
+  showStage('clinic'); setCaption(clinicCap, 0.9); PT.mood = 'pain'; pose('sit_nervous', 0.01); const C = choice;
   C.root.visible = true; C.board.visible = false;
   await fadeIn();
   await say('L08-N01', 0.5);
@@ -1070,10 +1153,15 @@ async function S08choice() {
   // he takes it: one capsule leaves the pack for the patient (with water, before breakfast, swallowed whole)
   const cap = makeCapsule(0.024, 0.0045); stages.clinic.add(cap); spawned.push(cap);
   setWorldPos(cap, wpos(C.items[2]).add(new THREE.Vector3(0, 0.08, 0)));
-  const mouth = clinicPatient ? (() => { const b = new THREE.Box3().setFromObject(clinicPatient); return new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y - 0.11, b.max.z - 0.02); })() : new THREE.Vector3(0, 1.15, -1.8);
+  const mouth = (() => { const hp = wpos(clinicPatient || stages.clinic), f = hp.clone().multiplyScalar(-1); f.y = 0; f.normalize(); return hp.add(f.multiplyScalar(0.1)).add(new THREE.Vector3(0, 0.06, 0)); })();
   pin(cap, 'Omeprazole 20 mg capsule', { parent: stages.clinic, dy: 0.08, w: 0.28, follow: true });
-  go(movePath(cap, [wpos(cap), wpos(cap).add(new THREE.Vector3(0, 0.25, -0.2)), mouth.clone().add(new THREE.Vector3(0, 0.05, 0.25)), mouth], S(4.5)));
+  go((async () => {
+    await movePath(cap, [wpos(cap), wpos(cap).add(new THREE.Vector3(0, 0.25, -0.2)), mouth.clone().add(new THREE.Vector3(0, 0.05, 0.25)), mouth], S(3.5));
+    cap.visible = false;
+    if (PT.acts.drink) { if (PT.glass) { PT.glass.visible = true; PT.glass.scale.setScalar(0.01); go(scaleTo(PT.glass, 1, S(0.5))); } pose('drink', 0.6); await wait(PT.acts.drink.getClip().duration - 0.6); pose('sit_nervous', 0.9); await wait(0.6); if (PT.glass) PT.glass.visible = false; }
+  })());
   await say('L08-N03', 0.6);
+  await wait(S(4));
   await step(0.3);
 }
 // ---- the drug's journey through the body
@@ -1242,7 +1330,7 @@ async function S08daily() {
 }
 // ---- back to the patient (L12)
 async function S08better() {
-  showStage('clinic'); setCaption(clinicCap, 0.9);
+  showStage('clinic'); setCaption(clinicCap, 0.9); PT.mood = 'better'; pose('sit_relaxed', 0.01);
   const later = labelPanel('A few days later', 0.36); later.position.set(0, 1.62, -1.2); stages.clinic.add(later); spawned.push(later);
   await fadeIn();
   await wait(S(2.5));
@@ -1260,10 +1348,12 @@ async function S00() {
   currentAudio?.pause(); hideSub();
 }
 async function S01() {
-  showStage('clinic'); setCaption(clinicCap, 0.9); await fadeIn();
+  showStage('clinic'); setCaption(clinicCap, 0.9); PT.mood = 'pain'; pose('sit_nervous', 0.01); await fadeIn();
   await wait(S(1.2));                                                  // let the learner take in the room first
+  pose('sit_chest', 1.0);                                              // hand to the chest as he describes the burning
   await play('S01_P01'); await wait(S(0.6));
-  if (mode === 'full') { await play('S01_P02'); await wait(S(0.8)); await play('S01_N01'); await step(); }
+  if (mode === 'full') { await play('S01_P02'); await wait(S(0.8)); pose('sit_nervous', 1.2); await play('S01_N01'); await step(); }
+  pose('sit_nervous', 1.2);
   await play('S01_N02'); await step(0.8);
 }
 const CELL_CAP = new THREE.Vector3(0, 1.58, -2.35), CLOSE_CAP = new THREE.Vector3(0, 2.1, -2.1);
@@ -1548,7 +1638,7 @@ updaters.add((dt) => {
   const target = head.clone().add(f.clone().multiplyScalar(1.2)).add(left.multiplyScalar(0.62)).add(new THREE.Vector3(0, -0.66, 0));
   navBar.position.lerp(target, 1 - Math.exp(-2 * dt)); navBar.lookAt(head.x, navBar.position.y + 0.25, head.z);
 });
-window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; }, choose: (i) => { answer = i; } };
+window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; }, choose: (i) => { answer = i; }, PT, pose: (n) => pose(n) };
 
 // ------------------------------------------------------------------ input: XR controllers + mouse/keyboard
 const raycaster = new THREE.Raycaster();
