@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.3 · 29 Nov 2026';
+const VERSION = 'v0.4 · 29 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -36,6 +36,9 @@ const LINES = {
   'S09-N03': 'H2 is one route into the cell. Other signals can still drive some acid secretion.',
   'S10-N01': 'Acid secretion is controlled by several signals that meet on the parietal cell.',
   'S10-N02': 'Omeprazole reduces acid secretion by blocking the proton pump, the final step.',
+  'L02-N02': 'Could we simply tighten that ring of muscle? Surgery to do this exists, but it is kept for people whose symptoms continue despite medicine.',
+  'L02-N03': 'For most people, the first step is to make what comes up far less acidic. Then it stops burning, and the oesophagus can heal.',
+  'L05-N09': 'Two messengers now carry the message inside the cell: cAMP, which switches on PKA, and calcium, which works with PKC.',
 };
 
 // ------------------------------------------------------------------ renderer, scene, player
@@ -245,6 +248,10 @@ const CLIPS = {
   S01_N02: { dur: 4.6, subs: [[0, "To understand how we treat it, let's follow the acid back to where it's made."]] },
   S06a: { dur: 31.5, subs: [[0, 'Now look at the whole cell: two signalling pathways.'], [4.1, 'Histamine has activated the cAMP pathway.'], [7.0, 'Acetylcholine and gastrin have contributed to the calcium pathway.'], [11.4, 'Different signals, different routes, but they are converging on the same target: the proton pump.'], [17.6, 'Watch closely. This is the key idea: different signals, one goal.'], [23.7, 'Many of them were stored inside the cell, within tubulovesicles.'], [27.9, 'The cell was ready, but it has not yet been activated.']] },
   S06b: { dur: 10.0, subs: [[0, 'Now the cell switches on.'], [2.1, 'The sacs carrying the proton pumps move to the secretory membrane and fuse with it.'], [7.1, 'The pumps are now in place to secrete acid.']] },
+  S02_reflux: { dur: 14.7, subs: [[0, 'Normally, a ring of muscle keeps stomach contents down.'], [3.8, 'In reflux, acidic stomach contents move back up into the food pipe.'], [9.2, "That's the burning the patient feels."], [12.2, 'So where does this acid come from?']] },
+  S03_descent: { dur: 11.5, subs: [[0, "Let's start where acid is made."], [3.4, "We're moving from the stomach wall into a gastric gland."], [7.1, 'This is a parietal cell, one of the cells that make stomach acid.']] },
+  S04_rest: { dur: 53.0, subs: [[0, 'Take a moment and look closely.'], [3.4, 'This is a gastric parietal cell. Right now, the cell is at rest.'], [9.1, 'Notice the different surfaces of the cell.'], [12.0, 'The basolateral surface faces the surrounding tissue and blood supply.'], [16.5, 'Here we find receptors. They receive signals from outside the cell:'], [21.0, 'the H2 receptor,'], [23.0, 'the M3 receptor,'], [25.0, 'and the CCK2 receptor.'], [27.7, 'Now look at the opposite side. This is the apical canaliculus,'], [32.7, 'the surface where acid will eventually be secreted into the stomach.'], [37.7, 'But something important is missing. The proton pumps are not yet sitting in this membrane.'], [43.8, 'Instead, many of them are stored inside the cell, within tubulovesicles.'], [49.1, 'The cell is ready, but it has not yet been activated.']] },
+  S05_signals: { dur: 43.7, subs: [[0, 'Gastrin, a hormone in the blood, stimulates the ECL cell.'], [5.4, 'The ECL cell releases histamine, which acts on the H2 receptor.'], [10.4, 'The signal passes through Gs to adenylyl cyclase, to make cAMP.'], [16.6, 'cAMP activates PKA.'], [18.7, 'A second signal comes from a nerve.'], [21.1, 'Acetylcholine activates the M3 receptor, through Gq and PLC.'], [26.8, 'IP3 moves into the cell, while DAG stays in the membrane.'], [31.5, 'IP3 opens the calcium store.'], [34.1, 'Calcium and DAG activate PKC.'], [37.6, 'Gastrin can also act directly on the cell, through CCK2 receptors, raising calcium.']] },
   S07_acid: { dur: 41.9, subs: [[0, "Now let's look at where the protons come from."], [3.4, 'Inside the parietal cell, carbon dioxide combines with water.'], [8.3, 'An enzyme called carbonic anhydrase helps convert them into carbonic acid,'], [13.4, 'which quickly gives rise to hydrogen ions and bicarbonate.'], [17.1, 'Watch the hydrogen ions move toward the proton pump.'], [21.1, 'But the cell must also maintain its electrical and chemical balance.'], [25.5, 'Bicarbonate leaves through the basolateral membrane, while chloride enters.'], [30.5, 'The chloride then moves into the canaliculus.'], [33.4, 'Now watch the canaliculus.'], [35.7, 'Hydrogen ions and chloride ions accumulate here, and the space becomes increasingly acidic.']] },
   S07_watchH: { dur: 4.0, subs: [[0, 'Watch the hydrogen ions move toward the proton pump.']] },
   S08a: { dur: 26.0, subs: [[0, 'Now we introduce omeprazole.'], [2.7, 'Watch what happens after it reaches the parietal cell.'], [6.0, 'Omeprazole can cross cell membranes.'], [8.4, 'But look at where it ends up: the secretory canaliculus is highly acidic.'], [13.6, 'This acidic environment changes the drug.'], [16.6, 'Omeprazole becomes protonated and becomes trapped within the canaliculus.'], [21.5, 'It can no longer freely leave. The drug becomes concentrated here.']] },
@@ -315,7 +322,7 @@ function labelPanel(text, w = 0.22, color = 'rgba(10,16,22,0.9)') {
     let fs = Math.round(H * 0.5); while (g.measureText(text).width > W - 30 && fs > 10) { fs -= 2; g.font = `600 ${fs}px ${UI_FONT}`; }
     g.fillText(text, W / 2, H / 2 + 2);
   }, 640);
-  p.renderOrder = 15; p.userData.billboard = true; return p;
+  p.renderOrder = 15; p.material.depthTest = false; p.userData.billboard = true; return p;   // annotations always readable, never hidden inside a model
 }
 // A tag floating above its target with a thin leader line. follow=true keeps it on a moving target.
 // Labels keep a constant apparent size (scaled with distance) and only the group being narrated is shown, so they never pile up.
@@ -330,7 +337,7 @@ updaters.add(() => {
     r.g.visible = show && r.enabled;
     if (!r.g.visible) continue;
     const d = cam.distanceTo(wpos(r.p));
-    r.p.scale.setScalar(r.grow * Math.min(1.9, Math.max(0.85, d / 1.5)));
+    r.p.scale.setScalar(r.grow * Math.min(1.9, Math.max(0.5, d / 1.5)));
   }
 });
 function pin(target, text, o = {}) {
@@ -359,7 +366,8 @@ const ASSETS = ['A01_ParietalCell_Kit', 'A03_ProtonPump_HK_ATPase', 'A03_ProtonP
   'A02_Receptor_H2', 'A02_Receptor_M3', 'A02_Receptor_CCK2', 'A15_Gs', 'A15_Gq', 'A15_AdenylylCyclase', 'A15_PLC', 'A15_IP3',
   'A06_Histamine', 'A06_Acetylcholine', 'A06_Gastrin', 'A07_cAMP', 'A07_Ca2plus', 'A07_PKA', 'A07_PKC',
   'A08_Hplus', 'A08_Kplus', 'A08_ATP', 'A08_ADP', 'A09_Omeprazole_Inactive', 'A09_Sulfenamide_Active', 'A10_SS_Bond_1m', 'A11_Clinic_Room_Patient',
-  'A14_BloodVessel_Segment', 'A16_CarbonicAnhydrase', 'A16_Clminus', 'A16_HCO3minus', 'A15_DAG'];
+  'A14_BloodVessel_Segment', 'A16_CarbonicAnhydrase', 'A16_Clminus', 'A16_HCO3minus', 'A15_DAG',
+  'A01b_ParietalCell_Cutaway', 'A13_Gland_Resting', 'A12_Oesophagus_Stomach_Torso', 'A14_ECL_Cell', 'A14_Nerve_Ending'];
 const T = {};          // templates
 let clinicAnim = null;
 async function loadAll() {
@@ -392,7 +400,7 @@ let closeUp, closeUpPump, closeUpSlab;
 let mixer = null;
 
 function buildStages() {
-  for (const n of ['start', 'clinic', 'cell', 'closeUp', 'transport', 'cards', 'credits']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
+  for (const n of ['start', 'clinic', 'torso', 'gland', 'cutaway', 'cell', 'closeUp', 'transport', 'cards', 'credits']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
 
   // S01 clinic: player spawn at the origin, patient straight ahead
   const clinic = clone('A11_Clinic_Room_Patient'); stages.clinic.add(clinic);
@@ -451,6 +459,7 @@ function buildStages() {
   addCloseUpLabels();
 
   buildTransport();
+  buildBody();
 
   // S00 start screen
   const start = panel(1.0, 0.62, (g, W, H) => {
@@ -726,6 +735,167 @@ async function S07full() {
   if (mode === 'full') await step(); else await wait(S(3));
 }
 
+
+// ------------------------------------------------------------------ full lesson: body -> gland -> cell (S02 reflux, S03 descent, S04 cell at rest)
+let bodyRef = null;
+function buildBody() {
+  // torso with oesophagus and stomach, centred in front of the learner at real size
+  const torso = clone('A12_Oesophagus_Stomach_Torso'); stages.torso.add(torso);
+  stages.torso.updateMatrixWorld(true);
+  const tb = new THREE.Box3().setFromObject(torso), tc = tb.getCenter(new THREE.Vector3());
+  torso.position.x -= tc.x; torso.position.z -= tc.z + 0.85; stages.torso.updateMatrixWorld(true);
+  const les = find(torso, 'A12_Anchor_LowerOesophagus'), stom = find(torso, 'A12_Anchor_StomachBody');
+  const lesP = les ? wpos(les) : new THREE.Vector3(0, 1.25, -0.85), stomP = stom ? wpos(stom) : lesP.clone().add(new THREE.Vector3(0.03, -0.12, 0));
+  // lower oesophageal sphincter: a muscle ring
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.007, 12, 32), new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.5, emissive: 0x330a06 }));
+  ring.rotation.x = Math.PI / 2; ring.position.copy(lesP); stages.torso.add(ring);
+  // oesophagus lining overlay that lights up when acid burns it
+  const oeso = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.09, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xff5a1f, emissive: 0xff3a00, emissiveIntensity: 0, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false }));
+  oeso.position.copy(lesP).add(new THREE.Vector3(0, 0.05, 0)); stages.torso.add(oeso);
+  // stomach acid: warning-orange droplets (colour is a teaching code, not the real colour)
+  const acidMat = new THREE.MeshStandardMaterial({ color: 0xff6a00, emissive: 0xff4500, emissiveIntensity: 0.7, roughness: 0.3 });
+  const acid = []; const acidG = new THREE.Group(); stages.torso.add(acidG);
+  for (let i = 0; i < 46; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.006, 10, 8), acidMat); m.position.copy(stomP).add(new THREE.Vector3((Math.random() - 0.5) * 0.07, (Math.random() - 0.7) * 0.05, (Math.random() - 0.5) * 0.05)); acidG.add(m); acid.push(m); }
+  // gland (stomach wall) and the cutaway parietal cell
+  const gland = clone('A13_Gland_Resting'); gland.scale.setScalar(0.42); stages.gland.add(gland);
+  stages.gland.updateMatrixWorld(true); const gb = new THREE.Box3().setFromObject(gland), gc = gb.getCenter(new THREE.Vector3());
+  gland.position.sub(gc).add(new THREE.Vector3(0, 1.3, -2.0));
+  const cut = clone('A01b_ParietalCell_Cutaway'); cut.scale.setScalar(0.56); cut.position.set(0.05, 1.22, -1.7); cut.rotation.y = -Math.PI / 4; stages.cutaway.add(cut);
+  bodyRef = { torso, ring, oeso, acid, acidMat, lesP, stomP, gland, cut };
+}
+async function zoomInto(focus, fromStage, toStage, dur = 4.5) {
+  // "fly into" a structure: the current level swells past the learner around the focus point while the next level grows out of it.
+  // The learner never moves; motion is slow and centred (comfort).
+  toStage.visible = true;
+  const p1 = toStage.position.clone(), s1 = toStage.scale.x, fp0 = fromStage.position.clone(), fs0 = fromStage.scale.x;
+  go(fadeTo(0.35, S(dur * 0.45)).then(() => fadeTo(0, S(dur * 0.45))));
+  await tween(S(dur), (k) => {
+    const e = smooth(k);
+    const g = 1 + 9 * e * e; fromStage.scale.setScalar(fs0 * g); fromStage.position.copy(focus.clone().add(fp0.clone().sub(focus).multiplyScalar(g)));
+    const t = 0.03 + 0.97 * e; toStage.scale.setScalar(s1 * t); toStage.position.copy(focus.clone().lerp(p1, e).add(p1.clone().sub(p1).multiplyScalar(0)));
+  });
+  fromStage.visible = false; toStage.position.copy(p1); toStage.scale.setScalar(s1);
+}
+async function S02() {
+  showStage('torso'); const B = bodyRef;
+  setCaption(new THREE.Vector3(0, 1.78, -1.0), 0.8);
+  await fadeIn();
+  const P = stages.torso;
+  pin(B.ring, 'Lower oesophageal sphincter', { parent: P, dy: -0.07, dx: -0.2, w: 0.26 });
+  const top = new THREE.Object3D(); P.add(top); spawned.push(top); top.position.copy(B.lesP).add(new THREE.Vector3(0, 0.17, 0));
+  pin(top, 'Oesophagus (food pipe)', { parent: P, dy: 0.04, dx: -0.2, w: 0.24 });
+  const st = new THREE.Object3D(); P.add(st); spawned.push(st); st.position.copy(B.stomP);
+  pin(st, 'Stomach', { parent: P, dy: -0.05, dx: 0.2, w: 0.14 });
+  await play('S02_reflux', {
+    0.1: () => glowPulse([B.ring], 3),                                                   // the ring of muscle normally keeps contents down
+    4.5: () => {                                                                         // reflux: acid moves up past the sphincter
+      go(scaleTo(B.ring, 1.5, S(1.0)));
+      B.acid.forEach((m, i) => { if (i % 2) return; const x = (Math.random() - 0.5) * 0.02, z = (Math.random() - 0.5) * 0.02;
+        go((async () => { await wait(S(i * 0.05)); await movePath(m, [wpos(m), B.lesP.clone().add(new THREE.Vector3(x, -0.01, z)), B.lesP.clone().add(new THREE.Vector3(x, 0.02 + Math.random() * 0.07, z))], S(2.4)); })()); });
+      pin(B.oeso, 'Acid in the oesophagus', { parent: P, dy: 0.0, dx: 0.22, w: 0.26 });
+    },
+    9.2: () => { B.oeso.material.opacity = 0.35; go(tween(S(2), (k) => { B.oeso.material.emissiveIntensity = 0.8 * Math.sin(k * Math.PI * 3) ** 2; })); },   // the burning
+    12.2: () => glowPulse([B.torso], 2),
+  });
+  if (mode === 'full') {
+    await say('L02-N02', 0.4);                                                          // surgery exists, but is kept for when medicines don't work
+    go(tween(S(3), (k) => { B.acidMat.color.setRGB(1 - 0.15 * k, 0.42 + 0.4 * k, 0.0 + 0.6 * k); B.acidMat.emissiveIntensity = 0.7 * (1 - k); }));   // less acidic
+    await say('L02-N03', 0.6);
+  }
+  await step(0.3);
+}
+async function S03() {
+  showStage('torso'); const B = bodyRef; setCaption(new THREE.Vector3(0, 1.78, -1.0), 0.8);
+  await fadeIn();
+  await play('S03_descent', {
+    2.6: () => go((async () => { setCaption(new THREE.Vector3(0, 2.05, -2.2), 1.0); await zoomInto(B.stomP.clone(), stages.torso, stages.gland, 4.2); pin(B.gland, 'Gastric gland (stomach wall)', { parent: stages.gland, dy: 0.95, w: 0.36 }); })()),
+    7.1: () => go((async () => { await zoomInto(new THREE.Vector3(0.1, 1.3, -2.0), stages.gland, stages.cutaway, 3.8); setCaption(new THREE.Vector3(0, 1.98, -1.95), 0.9); pin(B.cut, 'Parietal cell', { parent: stages.cutaway, dy: 0.9, w: 0.2 }); })()),
+  });
+  await wait(S(1.6));
+  await step(0.3);
+}
+async function S04() {
+  showStage('cutaway'); const B = bodyRef, P = stages.cutaway; setCaption(new THREE.Vector3(0, 1.98, -1.95), 0.9);
+  tag.visible = false;
+  await fadeIn();
+  const A = (n) => find(B.cut, 'A01b_Anchor_' + n);
+  const recs = [];
+  await play('S04_rest', {
+    3.4: () => { focus('c1'); pin(B.cut, 'Parietal cell (at rest)', { parent: P, dy: -0.6, w: 0.28 }); },
+    12.0: () => { glowPulse([find(B.cut, 'A01b_Capillary')], 2); pin(A('Basolateral'), 'Basolateral surface (blood side)', { parent: P, dy: 0.12, dx: -0.15, w: 0.36, group: 'c1' }); pin(find(B.cut, 'A01b_Capillary'), 'Capillary', { parent: P, dy: -0.1, dx: -0.1, w: 0.16, group: 'c1' }); },
+    16.5: () => {                                                                       // receptors on the basolateral membrane
+      const base = wpos(A('Receptors'));
+      [['A02_Receptor_H2', 0.12, 'H2 receptor', 21.0], ['A02_Receptor_M3', 0.0, 'M3 receptor', 23.0], ['A02_Receptor_CCK2', -0.12, 'CCK2 receptor', 25.0]].forEach(([n, dy], i) => {
+        const r = spawn(n, base.clone().add(new THREE.Vector3(-0.02, dy, 0.03 * i)), 0.11, P, { random: false }); r.rotation.z = Math.PI / 2; recs.push(r);
+      });
+    },
+    21.0: () => pin(recs[0], 'H2 receptor', { parent: P, dy: 0.05, dx: -0.2, w: 0.2, group: 'c1' }),
+    23.0: () => pin(recs[1], 'M3 receptor', { parent: P, dy: 0.0, dx: -0.22, w: 0.2, group: 'c1' }),
+    25.0: () => pin(recs[2], 'CCK2 receptor', { parent: P, dy: -0.05, dx: -0.2, w: 0.22, group: 'c1' }),
+    27.7: () => { focus('c2'); glowPulse([find(B.cut, 'A01b_Canaliculus'), find(B.cut, 'A01b_Microvilli')], 3); pin(A('Canaliculus'), 'Apical canaliculus (acid goes out here)', { parent: P, dy: 0.18, dx: 0.25, w: 0.4, group: 'c2' }); },
+    37.7: () => pin(A('Apical'), 'No pumps in this membrane yet', { parent: P, dy: 0.14, w: 0.32, group: 'c2' }),
+    43.8: () => { glowPulse([find(B.cut, 'A01b_Tubulovesicles')], 3); pin(A('Tubulovesicles'), 'Tubulovesicles (pumps stored here)', { parent: P, dy: 0.15, dx: -0.25, w: 0.38, group: 'c2' }); },
+    49.1: () => { pin(A('Mitochondria'), 'Mitochondria (energy)', { parent: P, dy: 0.1, dx: 0.1, w: 0.26, group: 'c2' }); pin(A('Nucleus'), 'Nucleus', { parent: P, dy: -0.1, dx: -0.15, w: 0.14, group: 'c2' }); },
+  });
+  focus('c1', 'c2');
+  await step(0.3);
+}
+// S05 (full lesson): the three signals, step by step, in the cell model, every molecule labelled as it acts
+async function S05() {
+  showStage('cell'); setResting(); gauge.visible = true; setAcid(0.12, true); tag.visible = true;
+  setCaption(CELL_CAP, 1.15);
+  const bg = cellBackground(); tint(bg, 0.5);
+  await fadeIn();
+  labelPlaces();
+  const cs = cellScale(), P = stages.cell;
+  const ecl = spawn('A14_ECL_Cell', kitPt(1.75, 0.3, 2.95), 0.16 * cs, P, { random: false });
+  const nerve = spawn('A14_Nerve_Ending', kitPt(-1.75, 0.4, 2.9), 0.2 * cs, P, { random: false });
+  const pocket = (r, n) => find(r, `A02_Receptor_${n}_LigandPocket`) || r;
+  const ms = RMS * cs, rnd = (r) => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(r);
+  let gastrins = [], hist = [], camp = [], ach = [], pka, pkc, ip3s = [], dags = [], cas = [];
+  await play('S05_signals', {
+    0.1: () => {                                                                        // gastrin arrives in the blood
+      for (let i = 0; i < 3; i++) { const g = spawn('A06_Gastrin', kitPt(-1.3 + i * 0.25, 0.32, 3.15), ms, P); gastrins.push(g); go(movePath(g, [wpos(g), kitPt(0.6 + i * 0.2, 0.32, 3.15), kitPt(1.3, 0.32, 3.1)], S(2.6))); }
+      pin(gastrins[0], 'Gastrin (hormone in the blood)', { dy: 0.1, w: 0.34, follow: true, group: 'step' }); focus('places', 'step');
+    },
+    2.3: () => { pin(ecl, 'ECL cell', { dy: 0.22, w: 0.16, group: 'step' }); glowPulse([ecl], 2); for (const g of gastrins) go(moveTo(g, wpos(ecl).add(rnd(0.05)), S(2.2))); },
+    5.4: () => {                                                                        // ECL cell releases histamine -> H2 receptor
+      focus('places', 'h2');
+      for (let i = 0; i < 4; i++) { const h = spawn('A06_Histamine', wpos(ecl).add(rnd(0.04)), ms, P); hist.push(h); go(movePath(h, [wpos(h), wpos(pocket(rec.H2, 'H2')).add(rnd(0.06)).add(new THREE.Vector3(0, 0.05, 0.08)), wpos(pocket(rec.H2, 'H2')).add(rnd(0.02))], S(2.6 + i * 0.3))); }
+      pin(hist[0], 'Histamine', { dy: 0.08, w: 0.16, follow: true, group: 'h2' });
+    },
+    7.8: () => { glowPulse([rec.H2], 2); pin(rec.H2, 'H2 receptor', { dy: 0.24, dx: 0.12, group: 'h2' }); },
+    10.4: () => { glowPulse([rec.Gs], 2); pin(rec.Gs, 'Gs protein', { dy: 0.13, w: 0.18, group: 'h2' }); },
+    12.9: () => { glowPulse([rec.AC], 2); pin(rec.AC, 'Adenylyl cyclase', { dy: 0.22, w: 0.24, group: 'h2' }); },
+    14.1: () => { for (let i = 0; i < 5; i++) { const c = spawn('A07_cAMP', wpos(rec.AC), ms, P); camp.push(c); go(moveTo(c, wpos(anchor('cAMP_Region')).add(rnd(0.12 * cs / 0.45)), S(1.6 + i * 0.2))); } pin(camp[0], 'cAMP (second messenger)', { dy: 0.1, w: 0.3, follow: true, group: 'h2' }); },
+    16.6: () => { pka = spawn('A07_PKA', wpos(anchor('cAMP_Region')), ms, P, { random: false }); pka.lookAt(wpos(camera)); pin(pka, 'PKA (activated)', { dy: 0.1, w: 0.2, follow: true, group: 'h2' }); glowPulse([pka], 2); },
+    18.7: () => { focus('places', 'ach'); pin(nerve, 'Nerve ending', { dy: 0.22, w: 0.18, group: 'ach' }); glowPulse([nerve], 2); },
+    21.1: () => {                                                                       // acetylcholine -> M3
+      for (let i = 0; i < 4; i++) { const a = spawn('A06_Acetylcholine', wpos(nerve).add(rnd(0.04)), ms, P); ach.push(a); go(movePath(a, [wpos(a), wpos(pocket(rec.M3, 'M3')).add(new THREE.Vector3(0, 0.05, 0.08)).add(rnd(0.05)), wpos(pocket(rec.M3, 'M3')).add(rnd(0.02))], S(2.2 + i * 0.3))); }
+      pin(ach[0], 'Acetylcholine', { dy: 0.08, w: 0.2, follow: true, group: 'ach' });
+      go((async () => { await wait(S(2.2)); glowPulse([rec.M3], 2); pin(rec.M3, 'M3 receptor', { dy: 0.24, dx: -0.08, group: 'ach' }); })());
+    },
+    24.7: () => { glowPulse([rec.GqM3, rec.PLCM3], 2); pin(rec.GqM3, 'Gq protein', { dy: 0.13, w: 0.18, group: 'ach' }); pin(rec.PLCM3, 'Phospholipase C (PLC)', { dy: 0.2, w: 0.28, group: 'ach' }); },
+    26.8: () => {                                                                       // IP3 into the cell; DAG stays in the membrane
+      for (let i = 0; i < 3; i++) { const t = spawn('A15_IP3', wpos(rec.PLCM3), ms, P); ip3s.push(t); go(moveTo(t, wpos(anchor('CaStore')).add(rnd(0.06)), S(2.6 + i * 0.3))); }
+      for (let i = 0; i < 2; i++) { const d = spawn('A15_DAG', wpos(rec.PLCM3).add(new THREE.Vector3(0.04 * (i ? 1 : -1), 0.0, -0.01)), ms, P, { random: false }); dags.push(d); }
+      pin(ip3s[0], 'IP3', { dy: 0.08, w: 0.12, follow: true, group: 'ach' }); pin(dags[0], 'DAG (stays in membrane)', { dy: -0.06, w: 0.28, group: 'ach' });
+    },
+    31.5: () => { focus('places', 'ca'); pin(anchor('CaStore'), 'Ca\\u00b2\\u207a store (ER)', { dy: 0.2, w: 0.24, group: 'ca' }); glowPulse([find(kit, 'A01_CalciumStore_ER')], 3); },
+    33.0: () => { for (let i = 0; i < 10; i++) { const c = spawn('A07_Ca2plus', wpos(anchor('CaStore')), ms, P); cas.push(c); go(moveTo(c, wpos(anchor('CaStore')).add(rnd(0.3 * cs / 0.45)), S(1.4 + i * 0.1))); } pin(cas[0], 'Ca\\u00b2\\u207a released', { dy: 0.08, w: 0.2, follow: true, group: 'ca' }); },
+    34.1: () => { pkc = spawn('A07_PKC', wpos(anchor('CaStore')).add(new THREE.Vector3(0.1, 0, 0.05)), ms, P, { random: false }); pkc.lookAt(wpos(camera)); pin(pkc, 'PKC (activated by Ca\\u00b2\\u207a + DAG)', { dy: 0.1, w: 0.36, follow: true, group: 'ca' }); glowPulse([pkc], 2); },
+    37.6: () => {                                                                       // gastrin also acts directly on CCK2
+      focus('places', 'cck');
+      const g = spawn('A06_Gastrin', kitPt(0.4, 0.32, 3.15), ms, P); go(moveTo(g, wpos(pocket(rec.CCK2, 'CCK2')), S(2.2)));
+      pin(rec.CCK2, 'CCK2 receptor (gastrin, directly)', { dy: 0.24, w: 0.36, group: 'cck' });
+      go((async () => { await wait(S(2.2)); glowPulse([rec.CCK2, rec.GqCCK2, rec.PLCCCK2], 2); })());
+    },
+  });
+  if (mode === 'full') await say('L05-N09', 0.5);
+  focus('places', 'h2', 'ca');
+  await step(0.3);
+}
+
 // ------------------------------------------------------------------ scenes (timed to Sodeeq's recorded narration)
 async function S00() {
   showStage('start'); await fadeIn();
@@ -740,7 +910,7 @@ async function S01() {
   if (mode === 'full') { await play('S01_P02'); await wait(S(0.8)); await play('S01_N01'); await step(); }
   await play('S01_N02'); await step(0.8);
 }
-const CELL_CAP = new THREE.Vector3(0, 1.5, -2.75), CLOSE_CAP = new THREE.Vector3(0, 2.1, -2.1);
+const CELL_CAP = new THREE.Vector3(0, 1.58, -2.35), CLOSE_CAP = new THREE.Vector3(0, 2.1, -2.1);
 const kitPt = (x, y, z) => kit.localToWorld(new THREE.Vector3(x, y, z));   // a point in cell-kit coordinates
 function labelPlaces() {
   pin(vessel, 'Capillary (blood)', { dy: 0.2, dx: -0.55, w: 0.24, group: 'places' });
@@ -984,7 +1154,9 @@ async function S11() {
   while (!pressed && performance.now() - lastInput < 20000 / speed) await wait(0.1);   // START AGAIN, or 20 s idle -> reset
 }
 
-const SCENES = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 Making acid', () => (mode === 'full' ? S07full() : S07())], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
+const SHOWCASE = [['S00 Start', S00], ['S01 Clinic', S01], ['S06 Convergence', S06], ['S07 The pump', S07], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
+const FULL = [['S00 Start', S00], ['S01 Clinic', S01], ['S02 Reflux', S02], ['S03 Descent', S03], ['S04 The parietal cell', S04], ['S05 Three signals', S05], ['S06 Convergence', S06], ['S07 Making acid', S07full], ['S08 Omeprazole', S08], ['S09 Your turn', S09], ['S10 Summary', S10], ['S11 Credits', S11]];
+const SCENES = new Proxy([], { get: (t, k) => (mode === 'full' ? FULL : SHOWCASE)[k] });
 let sceneIndex = 0, lastInput = performance.now();
 const status = document.getElementById('status');
 
@@ -1020,7 +1192,7 @@ updaters.add((dt) => {
   const target = head.clone().add(f.clone().multiplyScalar(1.2)).add(left.multiplyScalar(0.62)).add(new THREE.Vector3(0, -0.66, 0));
   navBar.position.lerp(target, 1 - Math.exp(-2 * dt)); navBar.lookAt(head.x, navBar.position.y + 0.25, head.z);
 });
-window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; } };
+window.PXR = { scene, stages, THREE, resetDemo, hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; } };
 
 // ------------------------------------------------------------------ input: XR controllers + mouse/keyboard
 const raycaster = new THREE.Raycaster();
