@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.10 · 30 Nov 2026';
+const VERSION = 'v0.10.1 · 30 Nov 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -589,7 +589,7 @@ let kit, sockets = {}, pumps = [], pumpSockets = [], sacs = [], microvilli, rec 
 let closeUp, closeUpPump, closeUpSlab;
 let mixer = null;
 
-const LOGO_PXR = Object.assign(new Image(), { src: './assets/logo_pharmaxr_dark.png' }), LOGO_BPS = Object.assign(new Image(), { src: './assets/logo_bps_dark.png' });
+const LOGO_PXR = Object.assign(new Image(), { src: './assets/logo_pharmaxr_dark.png' }), LOGO_BPS = Object.assign(new Image(), { src: './assets/logo_bps_dark.png' }), LOGO_MARK = Object.assign(new Image(), { src: './assets/logo_pharmaxr_mark.png' });
 let creditsPanel = null;
 function buildStages() {
   for (const n of ['start', 'intro', 'clinic', 'torso', 'gland', 'cutaway', 'villi', 'cell', 'closeUp', 'transport', 'cards', 'credits']) { stages[n] = new THREE.Group(); stages[n].name = 'Stage_' + n; scene.add(stages[n]); }
@@ -669,7 +669,7 @@ function buildStages() {
     g.fillStyle = COL.ink; g.font = `600 42px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 312);
     g.fillStyle = COL.muted; g.font = `500 30px ${UI_FONT}`; g.fillText('Point at a button and pull the trigger', W / 2, 640);
     g.font = `500 25px ${UI_FONT}`; g.fillText('In VR: raise your left hand for Back · Replay · Subtitles · squeeze to skip', W / 2, 682);
-    logo(LOGO_BPS, g, W / 2, 718, 92);
+    logo(LOGO_BPS, g, W / 2, 708, 108);
     g.font = `400 22px ${UI_FONT}`; g.fillText('Teaching scenario · simplified for learning · ' + VERSION, W / 2, H - 22);
   }, 1200);
   start.position.set(0, 1.52, -1.6); face(start); stages.start.add(start);
@@ -689,7 +689,7 @@ function buildStages() {
     g.fillStyle = COL.muted; g.font = `500 34px ${UI_FONT}`; g.fillText('Module 1 · How omeprazole lowers stomach acid', W / 2, 232);
     const L = [['Created by', 'Sodeeq Adebayo Adeniran, University of Ibadan'], ['Pharmacology supervisor', 'Dr O. Akinola'], ['Narration', 'Sodeeq Adebayo Adeniran'], ['3D patient', 'Microsoft Rocketbox (MIT licence)']];
     L.forEach(([a, b], i) => { g.fillStyle = COL.muted; g.font = `500 26px ${UI_FONT}`; g.fillText(a, W / 2, 296 + i * 66); g.fillStyle = COL.ink; g.font = `600 32px ${UI_FONT}`; g.fillText(b, W / 2, 328 + i * 66); });
-    logo(LOGO_BPS, g, W / 2, 580, 120);
+    logo(LOGO_BPS, g, W / 2, 566, 150);
     g.fillStyle = COL.teal; g.font = `600 30px ${UI_FONT}`; g.fillText('This work was supported by the British Pharmacological Society', W / 2, 744);
     g.fillStyle = COL.muted; g.font = `400 24px ${UI_FONT}`; g.fillText('Teaching prototype · simplified for learning · not yet evaluated · ' + VERSION, W / 2, H - 44);
   }, 1400);
@@ -1350,7 +1350,8 @@ async function S00b() {
 let chapterText = '', chapterK = 0;
 const chapter = panel(0.7, 0.14, (g, W, H) => {
   roundRect(g, 0, 0, W, H, 30, 'rgba(12,17,23,0.9)');
-  g.fillStyle = COL.ink; g.font = `800 46px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(chapterText, W / 2, H / 2 - 12);
+  if (LOGO_MARK.complete && LOGO_MARK.naturalWidth) { const h = 62, w = h * LOGO_MARK.naturalWidth / LOGO_MARK.naturalHeight; g.globalAlpha = 0.95; g.drawImage(LOGO_MARK, 30, (H - 22 - h) / 2, w, h); g.globalAlpha = 1; }
+  g.fillStyle = COL.ink; g.font = `800 46px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(chapterText, W / 2 + 60, H / 2 - 12);
   roundRect(g, 60, H - 30, W - 120, 8, 4, 'rgba(255,255,255,0.12)'); roundRect(g, 60, H - 30, (W - 120) * chapterK, 8, 4, '#2bb8a8');
 }, 1000);
 chapter.material.depthTest = false; chapter.renderOrder = 23; chapter.visible = false; scene.add(chapter);
@@ -2202,6 +2203,10 @@ const navBar = new THREE.Group(); scene.add(navBar);
 {
   const items = [['‹ BACK', () => goBack()], ['REPLAY', () => replay()], ['SUBTITLES', () => toggleSubs()]];
   items.forEach(([t, f], i) => { const b = button(t, 0.15, 0.06, f, 64); b.position.set(i * 0.16, 0, 0); navBar.add(b); });
+  // small PharmaXR logo at the start of the menu
+  const tex = new THREE.TextureLoader().load('./assets/logo_pharmaxr_small.png'); tex.colorSpace = THREE.SRGBColorSpace;
+  const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.066), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
+  lg.renderOrder = 22; lg.position.set(-0.135, 0, 0); navBar.add(lg);
 }
 updaters.add((dt) => {
   navBar.visible = sceneIndex > 0;
