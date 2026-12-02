@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.11 · 2 Dec 2026';
+const VERSION = 'v0.12 · 2 Dec 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -306,6 +306,13 @@ const CLIPS = {
   S03_descent: { dur: 11.5, subs: [[0, "Let's start where acid is made."], [3.4, "We're moving from the stomach wall into a gastric gland."], [7.1, 'This is a parietal cell, one of the cells that make stomach acid.']] },
   S04_rest: { dur: 53.0, subs: [[0, 'Take a moment and look closely.'], [3.4, 'This is a gastric parietal cell. Right now, the cell is at rest.'], [9.1, 'Notice the different surfaces of the cell.'], [12.0, 'The basolateral surface faces the surrounding tissue and blood supply.'], [16.5, 'Here we find receptors. They receive signals from outside the cell:'], [21.0, 'the H2 receptor,'], [23.0, 'the M3 receptor,'], [25.0, 'and the CCK2 receptor.'], [27.7, 'Now look at the opposite side. This is the apical canaliculus,'], [32.7, 'the surface where acid will eventually be secreted into the stomach.'], [37.7, 'But something important is missing. The proton pumps are not yet sitting in this membrane.'], [43.8, 'Instead, many of them are stored inside the cell, within tubulovesicles.'], [49.1, 'The cell is ready, but it has not yet been activated.']] },
   S05_signals: { dur: 43.7, subs: [[0, 'Gastrin, a hormone in the blood, stimulates the ECL cell.'], [5.4, 'The ECL cell releases histamine, which acts on the H2 receptor.'], [10.4, 'The signal passes through Gs to adenylyl cyclase, to make cAMP.'], [16.6, 'cAMP activates PKA.'], [18.7, 'A second signal comes from a nerve.'], [21.1, 'Acetylcholine activates the M3 receptor, through Gq and PLC.'], [26.8, 'IP3 moves into the cell, while DAG stays in the membrane.'], [31.5, 'IP3 opens the calcium store.'], [34.1, 'Calcium and DAG activate PKC.'], [37.6, 'Gastrin can also act directly on the cell, through CCK2 receptors, raising calcium.']] },
+  S07a1: { dur: 8.18, subs: [[0, "Now let's look at where the protons come from."], [3.25, "Inside the parietal cell, carbon dioxide combines with water."]] },
+  S07a2: { dur: 5.04, subs: [[0, "An enzyme called carbonic anhydrase helps convert them into carbonic acid,"]] },
+  S07a3: { dur: 3.84, subs: [[0, "which quickly gives rise to hydrogen ions and bicarbonate."]] },
+  S07a4: { dur: 8.41, subs: [[0, "Watch the hydrogen ions move toward the proton pump."], [4.15, "But the cell must also maintain its electrical and chemical balance."]] },
+  S07a5: { dur: 5.04, subs: [[0, "Bicarbonate leaves through the basolateral membrane, while chloride enters."]] },
+  S07a6: { dur: 2.98, subs: [[0, "The chloride then moves into the canaliculus."]] },
+  S07a7: { dur: 8.59, subs: [[0, "Now watch the canaliculus."], [2.3, "Hydrogen ions and chloride ions accumulate here, and the space becomes increasingly acidic."]] },
   S07_acid: { dur: 41.9, subs: [[0, "Now let's look at where the protons come from."], [3.4, 'Inside the parietal cell, carbon dioxide combines with water.'], [8.3, 'An enzyme called carbonic anhydrase helps convert them into carbonic acid,'], [13.4, 'which quickly gives rise to hydrogen ions and bicarbonate.'], [17.1, 'Watch the hydrogen ions move toward the proton pump.'], [21.1, 'But the cell must also maintain its electrical and chemical balance.'], [25.5, 'Bicarbonate leaves through the basolateral membrane, while chloride enters.'], [30.5, 'The chloride then moves into the canaliculus.'], [33.4, 'Now watch the canaliculus.'], [35.7, 'Hydrogen ions and chloride ions accumulate here, and the space becomes increasingly acidic.']] },
   S07_watchH: { dur: 4.0, subs: [[0, 'Watch the hydrogen ions move toward the proton pump.']] },
   S08a: { dur: 26.0, subs: [[0, 'Now we introduce omeprazole.'], [2.7, 'Watch what happens after it reaches the parietal cell.'], [6.0, 'Omeprazole can cross cell membranes.'], [8.4, 'But look at where it ends up: the secretory canaliculus is highly acidic.'], [13.6, 'This acidic environment changes the drug.'], [16.6, 'Omeprazole becomes protonated and becomes trapped within the canaliculus.'], [21.5, 'It can no longer freely leave. The drug becomes concentrated here.']] },
@@ -457,7 +464,14 @@ function labelPanel(text, w = 0.22, color = 'rgba(12,18,24,0.9)') {
 const pinsAll = new Set();
 let pinSeq = 0;
 let activeGroups = new Set(['places', 'always']);
-function focus(...names) { activeGroups = new Set(['always', ...names]); }
+function focus(...names) {
+  activeGroups = new Set(['always', ...names]);
+  // a label group brought back into focus shows again (its fade timer restarts)
+  for (const r of pinsAll) if (names.includes(r.group) && r.group !== 'places') r.age = 0;
+}
+// labels that tell the learner WHERE they are stay; labels for things already explained fade after a while
+const LABEL_LIFE = 10;
+const KEEP_LABEL = /BLOOD|INSIDE|STOMACH|To the stomach|Gland channel|CANALICULUS|Basolateral|Canalicular|blocked|Still signalling|This one|Esophagus|Stomach|sphincter|Secretory canaliculus/;
 // Labels: re-placed every frame (they stay a fixed size and distance from their target even when the scene zooms or turns),
 // and never overlap: later labels step out of the way of earlier ones.
 updaters.add((dt) => {
@@ -469,6 +483,10 @@ updaters.add((dt) => {
     if (!r.g.parent) { pinsAll.delete(r); continue; }
     r.g.visible = activeGroups.has(r.group) && r.enabled;
     if (!r.g.visible || !r.target.parent) continue;
+    r.age = (r.age || 0) + dt * speed;
+    const fadeOut = !r.keep && r.age > LABEL_LIFE;
+    r.life = Math.max(0, Math.min(1, (r.life ?? 1) + (fadeOut ? -1.5 : 3) * dt));
+    if (r.life <= 0.01) { r.g.visible = false; continue; }
     const t = wpos(r.target), lp = t.clone().add(new THREE.Vector3(r.dx, r.dy, 0));
     const v = lp.clone().sub(cam), fz = Math.max(0.05, v.dot(Fw)), d = v.length();
     const sc = Math.min(1.9, Math.max(0.5, d / 1.5)), hw = (r.w * sc) / 2 / fz, hh = (r.w * 0.24 * sc) / 2 / fz + 0.012;
@@ -484,10 +502,10 @@ updaters.add((dt) => {
     r.off += (want - r.off) * Math.min(1, dt * 6);
     const ps = wscale(r.g) || 1;
     r.p.position.copy(r.g.worldToLocal(lp.clone().add(U.clone().multiplyScalar(r.off))));
-    r.p.scale.setScalar((r.grow * sc) / ps);
+    r.p.scale.setScalar((r.grow * r.life * sc) / ps);
     const lineTop = lp.clone().add(U.clone().multiplyScalar(r.off - r.w * 0.12 * sc));
     r.geo.setFromPoints([r.g.worldToLocal(lineTop), r.g.worldToLocal(t.clone())]);
-    r.dot.position.copy(r.g.worldToLocal(t.clone())); r.dot.scale.setScalar((0.006 * sc) / ps);
+    r.dot.position.copy(r.g.worldToLocal(t.clone())); r.dot.scale.setScalar((0.006 * r.life * sc) / ps); r.line.material.opacity = 0.7 * r.life;
   }
 });
 function pin(target, text, o = {}) {
@@ -499,7 +517,7 @@ function pin(target, text, o = {}) {
   const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0.7, depthTest: false }));
   line.renderOrder = 14; g.add(line);
   const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })); dot.renderOrder = 14; g.add(dot);
-  const rec = { id: ++pinSeq, g, p, geo, dot, target, dx, dy, w, off: 0, group, grow: 0.001, enabled: true }; pinsAll.add(rec); g.userData.pinRec = rec;
+  const rec = { id: ++pinSeq, g, p, geo, dot, line, target, dx, dy, w, off: 0, group, grow: 0.001, enabled: true, age: 0, life: 1, keep: o.keep ?? KEEP_LABEL.test(text) }; pinsAll.add(rec); g.userData.pinRec = rec;
   go(tween(0.35, (k) => { rec.grow = Math.max(0.001, smooth(k)); }));
   if (activeGroups.has(group)) attend(target);
   return g;
@@ -852,7 +870,7 @@ async function step(showcasePause = 0.6, label = 'CONTINUE  \u203a') {
 // ---------- quick checks: one short question at a key moment, a friendly answer, then on (learner-paced)
 // ---------- key points: after each part (full lesson only), the main facts stay on screen until the learner continues
 const KP = {
-  S02: ['The lower oesophageal sphincter (LES) is a band of muscle in the wall where the oesophagus meets the stomach.', 'Normally it stays closed and keeps acid in the stomach.', 'In GERD it relaxes when it should not, so acid flows back up and burns.'],
+  S02: ['The lower esophageal sphincter (LES) is a thickened band of muscle in the wall where the esophagus meets the stomach.', 'Normally it stays closed and keeps acid in the stomach.', 'In GERD it relaxes when it should not, so acid flows back up and burns.'],
   S03: ['Acid is made in gastric glands in the stomach wall.', 'Parietal cells in these glands secrete the acid.', 'Chief cells, in the same glands, make pepsinogen.'],
   S04: ['At rest, the proton pumps are stored inside the cell, in tubulovesicles.', 'The secretory canaliculus is a channel that opens towards the stomach.'],
   S05: ['Histamine \u2192 H2 receptor \u2192 Gs \u2192 adenylyl cyclase \u2192 cAMP \u2192 PKA', 'Acetylcholine (M3) and gastrin (CCK2) \u2192 Gq \u2192 phospholipase C \u2192 calcium (and PKC)', 'Three signals, two messengers: cAMP and calcium.'],
@@ -961,43 +979,62 @@ async function S07full() {
   { const mid = new THREE.Object3D(); T0.add(mid); spawned.push(mid); mid.position.set(0, 0, 0.12); lab(mid, 'INSIDE THE PARIETAL CELL', { dy: 0.62, w: 0.4 }); }
   lab(tp.baso, 'Basolateral membrane', { dy: -1.0, w: 0.34 }); lab(tp.apical, 'Canalicular membrane', { dy: -1.0, w: 0.34 });
   let co2, h2o, h2co3, hs = [], hco3, cl, lCO2, lH2O, lCA, lH2CO3, lHCO3, lAE, lCl, lClCh;
-  await play('S07_acid', {
+  // split into steps with short pauses, so each chemical step can be seen before the next one starts
+  await play('S07a1', {
     3.4: () => {                                                      // CO2 diffuses in from the blood; water is already in the cell
       co2 = put('CO2', -1.75, 0.25); h2o = put('H2O', 0.2, 0.35);
       lCO2 = lab(co2, 'CO\u2082', { dy: 0.16, w: 0.14 }); lH2O = lab(h2o, 'H\u2082O', { dy: 0.16, w: 0.14 }); look(-0.8, 0.1, 1.15);
       go(travel(co2, [[-1.75, 0.25], [-1.05, 0.12], [-0.55, 0.0], [-0.38, -0.05]], 4.2)); go(travel(h2o, [[0.2, 0.35], [-0.05, 0.1], [-0.12, -0.05]], 4.2));
     },
-    8.3: () => { look(-0.25, 0.0, 1.3); glowPulse([tp.ca], 3); lCA = lab(tp.ca, 'Carbonic anhydrase (enzyme)', { dy: -0.38, w: 0.36 }); },
-    11.8: () => {                                                      // CO2 + H2O -> H2CO3 at the enzyme
+  });
+  await wait(S(1.2));
+  await play('S07a2', {
+    0.15: () => { look(-0.25, 0.0, 1.3); glowPulse([tp.ca], 3); lCA = lab(tp.ca, 'Carbonic anhydrase (enzyme)', { dy: -0.38, w: 0.36 }); },
+    3.65: () => {                                                      // CO2 + H2O -> H2CO3 at the enzyme
       for (const m of [co2, h2o]) if (m) go(scaleTo(m, 0, S(0.5))); done(lCO2); done(lH2O);
       h2co3 = put('H2CO3', -0.25, 0.02, 0.001); go(scaleTo(h2co3, 1, S(0.6)));
       lH2CO3 = lab(h2co3, 'H\u2082CO\u2083 (carbonic acid)', { dy: 0.18, w: 0.32 });
     },
-    14.0: () => {                                                     // H2CO3 -> H+ + HCO3-
+  });
+  await wait(S(2.0));
+  await play('S07a3', {
+    0.85: () => {                                                     // H2CO3 -> H+ + HCO3-
       if (h2co3) go(scaleTo(h2co3, 0, S(0.4))); done(lH2CO3);
       const h = asset('A08_Hplus', -0.25, 0.05); hs.push(h); hco3 = asset('A16_HCO3minus', -0.25, 0.0);
       go(travel(h, [[-0.25, 0.05], [0.0, 0.3]], 1.2)); go(travel(hco3, [[-0.25, 0.0], [-0.45, -0.3]], 1.2));
       lab(h, 'H\u207a', { dy: 0.14, w: 0.1 }); lHCO3 = lab(hco3, 'HCO\u2083\u207b (bicarbonate)', { dy: 0.15, w: 0.3 });
     },
-    17.1: () => { done(lCA, tp.ca); look(0.4, 0.1, 1.15); if (hs[0]) go(travel(hs[0], [[0.0, 0.3], [0.45, 0.2], [0.72, 0.05]], 3.0)); },      // H+ to the pump (cytoplasmic side)
-    25.5: () => {                                                     // Cl-/HCO3- exchanger: bicarbonate out, chloride in
+  });
+  await wait(S(2.5));
+  await play('S07a4', {
+    0.15: () => { done(lCA, tp.ca); look(0.4, 0.1, 1.15); if (hs[0]) go(travel(hs[0], [[0.0, 0.3], [0.45, 0.2], [0.72, 0.05]], 3.0)); },      // H+ to the pump (cytoplasmic side),
+  });
+  await wait(S(1.5));
+  await play('S07a5', {
+    0.17: () => {                                                     // Cl-/HCO3- exchanger: bicarbonate out, chloride in
       look(-1.05, 0.0, 1.2); glowPulse([tp.ae], 2); lAE = lab(tp.ae, 'Cl\u207b/HCO\u2083\u207b exchanger', { dy: 0.42, w: 0.34 });
       if (hco3) go(travel(hco3, [[-0.45, -0.3], [-0.85, -0.05], [-1.05, 0], [-1.6, 0.15]], 3.4));
       cl = asset('A16_Clminus', -1.7, -0.2); lCl = lab(cl, 'Cl\u207b', { dy: 0.14, w: 0.1 });
       go(travel(cl, [[-1.7, -0.2], [-1.25, -0.05], [-1.05, 0], [-0.8, -0.2], [-0.2, -0.45]], 4.2));
     },
-    30.5: () => {                                                     // chloride exits through the Cl- channel into the canaliculus
+  });
+  await wait(S(2.0));
+  await play('S07a6', {
+    0.17: () => {                                                     // chloride exits through the Cl- channel into the canaliculus
       done(lAE, tp.ae); done(lHCO3); look(0.9, -0.3, 1.15); glowPulse([tp.clch], 2); lClCh = lab(tp.clch, 'Cl\u207b channel', { dy: -0.22, w: 0.2 });
       if (cl) go(travel(cl, [[-0.2, -0.45], [0.6, -0.68], [1.05, -0.72], [1.55, -0.55]], 3.0));
     },
-    33.4: () => {                                                     // the pump runs: H+ out, K+ in; K+ returns to the lumen through the K+ channel
+  });
+  await wait(S(1.5));
+  await play('S07a7', {
+    0.13: () => {                                                     // the pump runs: H+ out, K+ in; K+ returns to the lumen through the K+ channel
       if (hs[0]) go(scaleTo(hs[0], 0, S(0.4))); done(lClCh, tp.clch);
       look(1.05, 0.1, 1.25);
       lab(tp.pumpT, 'Proton pump', { dy: 0.0, dx: 0, w: 0.22 });
       lab(tp.kch, 'K\u207a channel', { dy: 0.22, w: 0.2 });
       go(pumpLoop(tp.pumpT, T0));
     },
-    35.7: () => {                                                     // H+ and Cl- accumulate in the canaliculus; it becomes acidic (no "HCl" particle is drawn)
+    2.43: () => {                                                     // H+ and Cl- accumulate in the canaliculus; it becomes acidic (no "HCl" particle is drawn)
       for (let i = 0; i < 14; i++) { const n = i % 2 ? 'A16_Clminus' : 'A08_Hplus'; const o = asset(n, 1.4 + Math.random() * 0.7, (Math.random() - 0.5) * 1.6, 0.0001); go(scaleTo(o, 1, S(0.6 + i * 0.12))); addFloaty(o, 0.01); }
       go(tween(S(5), (k) => { tp.lumen.material.color.setRGB(0.16 + 0.7 * k, 0.29 - 0.08 * k, 0.35 - 0.25 * k); }));
       for (let i = 0; i < 2; i++) { const k = asset('A08_Kplus', 0.7, 0.72 + i * 0.05); go((async () => { await wait(S(1 + i * 1.5)); await travel(k, [[0.7, 0.72], [1.05, 0.72], [1.5, 0.8]], 2.2); })()); }   // K+ recycles to the lumen
@@ -1127,7 +1164,7 @@ async function S02() {
   pin(G.esoMid, 'Esophagus (food pipe)', { parent: P, dy: 0.05, dx: -0.16, w: 0.26, group: 'r1' });
   pin(G.stomachC, 'Stomach (with its acid)', { parent: P, dy: -0.08, dx: 0.18, w: 0.3, group: 'r1' }); focus('r1');
   await play('S02_reflux', {
-    0.1: () => { focus('r1', 'r2'); go(frameTo(P, wpos(G.bandC), 3.0, 2.6, TA)); glowPulse([G.band], 3); pin(G.bandC, 'Lower esophageal sphincter: a ring of muscle in the wall', { parent: P, dy: -0.07, dx: -0.2, w: 0.5, group: 'r2' }); },
+    0.1: () => { focus('r1', 'r2'); go(frameTo(P, wpos(G.bandC), 3.0, 2.6, TA)); glowPulse([G.band], 3); pin(G.bandC, 'Lower esophageal sphincter (LES): a thickened band of muscle in the wall', { parent: P, dy: -0.07, dx: -0.2, w: 0.5, group: 'r2' }); },
     3.8: () => {                                                                         // in reflux the sphincter relaxes and acid moves up
       focus('r2', 'r3');
       go(tween(S(1.2), (k) => { G.band.material.opacity = 0.92 - 0.45 * k; G.band.scale.setScalar(1); }));
@@ -1773,9 +1810,10 @@ async function S08journey() {
   focus('j3');
   const cl = new THREE.Object3D(); P.add(cl); spawned.push(cl); setWorldPos(cl, wpos(grans[0]));
   pin(cl, 'Stomach empties into the small intestine', { parent: P, dy: 0.07, w: 0.44, group: 'j3' });
-  const route = [anW('StomachBody'), anW('Pylorus'), anW('Duodenum'), anW('SmallIntestine')];
+  // follow the real exit only as far as the duodenum (no straight lines across the intestinal loops); the next view is the magnified intestinal wall
+  const route = [anW('StomachBody'), anW('Pylorus'), anW('Duodenum')];
   go(frameTo(P, anW('Pylorus'), 3.6, 3.4, TA));
-  grans.forEach((g, i) => go((async () => { await wait(S(i * 0.08)); const off = new THREE.Vector3((Math.random() - 0.5) * 0.006, (Math.random() - 0.5) * 0.006, (Math.random() - 0.5) * 0.006); await movePath(g, [wpos(g), ...route.map((p) => p.clone().add(off))], S(4.2)); })()));
+  grans.forEach((g, i) => go((async () => { await wait(S(i * 0.08)); const off = new THREE.Vector3((Math.random() - 0.5) * 0.006, (Math.random() - 0.5) * 0.006, (Math.random() - 0.5) * 0.006); await movePath(g, [wpos(g), ...route.map((p) => p.clone().add(off))], S(4.2)); await scaleTo(g, 0.001, S(0.8)); })()));
   go((async () => { while (true) { await wait(0.03); setWorldPos(cl, wpos(grans[0])); } })());
   go(seeThrough(J.si, 0.3, 2)); go(seeThrough(J.stomach, 0.5, 3));
   await wait(S(4.6));
