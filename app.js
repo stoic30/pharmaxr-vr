@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.12 · 2 Dec 2026';
+const VERSION = 'v0.13 · 2 Dec 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -240,23 +240,29 @@ updaters.add((dt) => {
 const audioCache = {};
 let currentAudio = null;
 let audioUnlocked = false;
+// ONE shared audio element for all narration. (The Quest browser allows only a limited number of media players per page;
+// one player per clip went over that limit and later clips stayed silent.) Clips are pre-fetched into the HTTP cache instead.
+const SHARED_AUDIO = new Audio(); SHARED_AUDIO.preload = 'auto';
 function unlockAudio() {
   if (audioUnlocked) return; audioUnlocked = true;
-  [...Object.keys(CLIPS), ...Object.keys(LINES)].forEach((id) => tryAudio(id).then((a) => { if (!a || a === currentAudio) return; a.muted = true; a.userData = 'priming'; const p = a.play(); const done = () => { if (a.userData === 'priming') { if (a !== currentAudio) { a.pause(); a.currentTime = 0; } a.userData = null; } a.muted = false; }; if (p) p.then(done).catch(done); else done(); }));
+  const a = SHARED_AUDIO;
+  try { a.muted = true; a.src = './assets/narration/S00.mp3'; const p = a.play(); const done = () => { if (currentAudio !== a || a.muted) { a.pause(); } a.muted = false; }; if (p) p.then(done).catch(done); else done(); } catch (e) {}
+  // warm the browser cache so each clip starts quickly later (fetch() uses no media player)
+  const ids = [...Object.keys(CLIPS), ...Object.keys(LINES)];
+  (async () => { for (const id of ids) { try { await fetch(`./assets/narration/${id}.mp3`); } catch (e) {} } })();
 }
 addEventListener('pointerdown', unlockAudio, true); addEventListener('keydown', unlockAudio, true); addEventListener('touchstart', unlockAudio, true);
 function tryAudio(id) {
-  if (!(id in audioCache)) {
-    audioCache[id] = new Promise((res) => {
-      const a = new Audio(`./assets/narration/${id}.mp3`); a.preload = 'auto'; let done = false;
-      const ok = () => { if (!done) { done = true; res(a); } };
-      a.addEventListener('loadedmetadata', ok); a.addEventListener('canplay', ok);
-      a.onerror = () => { if (!done) { done = true; res(null); } };
-      setTimeout(ok, 1500);                       // some headset browsers only fetch when play() is called: hand it over anyway
-      try { a.load(); } catch (e) {}
-    });
-  }
-  return audioCache[id];
+  return new Promise((res) => {
+    const a = SHARED_AUDIO; let done = false;
+    const fin = (v) => { if (done) return; done = true; a.removeEventListener('loadedmetadata', ok); a.removeEventListener('error', er); res(v); };
+    const ok = () => fin(a), er = () => fin(null);
+    try { a.pause(); } catch (e) {}
+    a.muted = false; a.addEventListener('loadedmetadata', ok); a.addEventListener('error', er);
+    a.src = `./assets/narration/${id}.mp3`;
+    try { a.load(); } catch (e) {}
+    setTimeout(ok, 2500);                       // some headset browsers only fetch when play() is called: hand it over anyway
+  });
 }
 async function say(id, pause = 0.35, cues = null) {
   const text = LINES[id] || id;
@@ -321,6 +327,12 @@ const CLIPS = {
   S09_N01: { dur: 3.5, subs: [[0, 'Your turn. Make a prediction, then run it.']] },
   S09_N02: { dur: 3.8, subs: [[0, 'Not quite. Look at the other signals.']] },
   S09_N03: { dur: 7.1, subs: [[0, "That's right. H2 is one route into the cell."], [3.6, 'Other signals can still drive some acid secretion.']] },
+  S10s1: { dur: 5.15, subs: [[0, "Parietal cells receive different signals that tell them to produce stomach acid."]] },
+  S10s2: { dur: 3.74, subs: [[0, "Blocking just one signal doesn't stop the others,"]] },
+  S10s3: { dur: 7.6, subs: [[0, "but all the signals eventually lead to one final step: the proton pump, which moves acid into the stomach."]] },
+  S10s4: { dur: 7.68, subs: [[0, "Omeprazole blocks this pump,"], [2.35, "so even when the signals are still active, the cells can no longer release as much acid."]] },
+  S10s5: { dur: 7.0, subs: [[0, "That's the key idea: different signals, one final pump."], [4.3, "And that's how omeprazole reduces stomach acid."]] },
+  S10s6: { dur: 2.77, subs: [[0, "Thank you for exploring PharmaXR."]] },
   S10: { dur: 33.7, subs: [[0, 'Parietal cells receive different signals that tell them to produce stomach acid.'], [5.2, "Blocking just one signal doesn't stop the others,"], [9.1, 'but all the signals eventually lead to one final step: the proton pump, which moves acid into the stomach.'], [16.4, 'Omeprazole blocks this pump,'], [18.7, 'so even when the signals are still active, the cells can no longer release as much acid.'], [24.0, "That's the key idea: different signals, one final pump."], [28.3, "And that's how omeprazole reduces stomach acid."], [31.0, 'Thank you for exploring PharmaXR.']] },
 };
 // Plays a recorded clip; shows his words as subtitles in sync; fires cues {seconds: fn} at those moments.
@@ -873,7 +885,7 @@ const KP = {
   S02: ['The lower esophageal sphincter (LES) is a thickened band of muscle in the wall where the esophagus meets the stomach.', 'Normally it stays closed and keeps acid in the stomach.', 'In GERD it relaxes when it should not, so acid flows back up and burns.'],
   S03: ['Acid is made in gastric glands in the stomach wall.', 'Parietal cells in these glands secrete the acid.', 'Chief cells, in the same glands, make pepsinogen.'],
   S04: ['At rest, the proton pumps are stored inside the cell, in tubulovesicles.', 'The secretory canaliculus is a channel that opens towards the stomach.'],
-  S05: ['Histamine \u2192 H2 receptor \u2192 Gs \u2192 adenylyl cyclase \u2192 cAMP \u2192 PKA', 'Acetylcholine (M3) and gastrin (CCK2) \u2192 Gq \u2192 phospholipase C \u2192 calcium (and PKC)', 'Three signals, two messengers: cAMP and calcium.'],
+  S05: ['Histamine \u2192 H2 receptor \u2192 Gs \u2192 adenylyl cyclase \u2192 cAMP \u2192 PKA', 'Acetylcholine (M3) and gastrin (CCK2) \u2192 Gq \u2192 phospholipase C \u2192 calcium (and PKC)', 'Memory tip: Histamine goes with cAMP. Acetylcholine and Gastrin go with Calcium.'],
   S06: ['When the cell is switched on, tubulovesicles move to the secretory canaliculus and fuse with its membrane.', 'This puts the proton pumps in place, ready to secrete acid.'],
   S07: ['Carbonic anhydrase: CO\u2082 + H\u2082O \u2192 H\u207a + HCO\u2083\u207b', 'HCO\u2083\u207b leaves into the blood in exchange for Cl\u207b.', 'The proton pump (H\u207a/K\u207a-ATPase) uses ATP to move H\u207a out into the canaliculus and K\u207a into the cell.', 'Cl\u207b follows into the canaliculus: H\u207a + Cl\u207b = hydrochloric acid.'],
   S08choice: ['Omeprazole is a proton pump inhibitor (PPI).', 'It blocks the final step of acid secretion: the proton pump.'],
@@ -1035,7 +1047,7 @@ async function S07full() {
       go(pumpLoop(tp.pumpT, T0));
     },
     2.43: () => {                                                     // H+ and Cl- accumulate in the canaliculus; it becomes acidic (no "HCl" particle is drawn)
-      for (let i = 0; i < 14; i++) { const n = i % 2 ? 'A16_Clminus' : 'A08_Hplus'; const o = asset(n, 1.4 + Math.random() * 0.7, (Math.random() - 0.5) * 1.6, 0.0001); go(scaleTo(o, 1, S(0.6 + i * 0.12))); addFloaty(o, 0.01); }
+      for (let i = 0; i < 14; i++) { const n = i % 2 ? 'A16_Clminus' : 'A08_Hplus'; const o = asset(n, 1.4 + Math.random() * 0.7, (Math.random() - 0.5) * 1.6, 0.0001); go(scaleTo(o, 1, S(0.6 + i * 0.12))); addFloaty(o, 0.01); if (i < 2) lab(o, i ? 'Cl\u207b (chloride)' : 'H\u207a (hydrogen ion)', { dy: 0.14, w: 0.26 }); }
       go(tween(S(5), (k) => { tp.lumen.material.color.setRGB(0.16 + 0.7 * k, 0.29 - 0.08 * k, 0.35 - 0.25 * k); }));
       for (let i = 0; i < 2; i++) { const k = asset('A08_Kplus', 0.7, 0.72 + i * 0.05); go((async () => { await wait(S(1 + i * 1.5)); await travel(k, [[0.7, 0.72], [1.05, 0.72], [1.5, 0.8]], 2.2); })()); }   // K+ recycles to the lumen
       setAcid(0.85);
@@ -1386,41 +1398,53 @@ async function S00b() {
   const spin = (dt) => { pump.rotation.y += 0.25 * dt; }; spin.temp = true; updaters.add(spin);
   VIEW.stage = P;
   await fadeIn();
-  card('GETTING STARTED  ·  1 of 6', 'Captions appear up here. The tag shows who is speaking.');
+  card('GETTING STARTED  ·  1 of 7', 'Captions appear up here. The tag shows who is speaking.');
   showSub('This is the narrator explaining.', ''); await wait(2.2); showSub('And this is the patient speaking.', 'Patient'); await wait(2.2); hideSub();
   await step(0);
-  card('GETTING STARTED  ·  2 of 6', 'Labels name each part. The small dot marks exactly what is named.');
+  card('GETTING STARTED  ·  2 of 7', 'Labels name each part. The small dot marks exactly what is named.');
   const ex = pin(pump, 'Proton pump (an example label)', { parent: P, dy: 0.2, dx: 0.25, w: 0.36 });
   await step(0);
-  card('GETTING STARTED  ·  3 of 6', 'Turn it and zoom: right thumbstick left/right to turn, up/down to zoom. Try it now.');
+  card('GETTING STARTED  ·  3 of 7', 'Turn it and zoom: right thumbstick left/right to turn, up/down to zoom. Try it now.');
   updaters.delete(spin);
   await step(0);
-  card('GETTING STARTED  ·  4 of 6', 'If something is explained outside your view, this arrow shows where to look.');
+  card('GETTING STARTED  ·  4 of 7', 'If something is explained outside your view, this arrow shows where to look.');
   const m = sized('A06_Histamine', 0.12, P); setWorldPos(m, new THREE.Vector3(1.4, 1.45, -0.6)); const ov = pin(m, 'Over here', { parent: P, dy: 0.12, w: 0.18 });
   await step(0);
   // pre-training: meet the key players before the lesson (names + one line each)
   for (const o of [m, pump, disc, ex, ov]) if (o) o.visible = false;
   for (const o of [ex, ov]) if (o?.userData.pinRec) o.userData.pinRec.enabled = false;
-  const shown = [];
-  card('GETTING STARTED  ·  5 of 6', 'Meet the key players. You will see each of them in the lesson.');
+  // pre-training: meet the key players one at a time (big, centred, one line each), then see the plan of the lesson
   const players = [
-    ['A01b_ParietalCell_Cutaway', 0.26, 'Parietal cell', 'The stomach cell that makes acid'],
-    ['A02_Receptor_H2', 0.2, 'Receptor', 'A docking site: a signal binds and switches it on'],
-    ['A03_ProtonPump_HK_ATPase', 0.22, 'Proton pump', 'The final step: pumps acid (H\u207a) out'],
-    ['A08_Hplus', 0.08, 'H\u207a (hydrogen ion)', 'What makes acid acidic (shown orange)'],
-    ['CAPSULE', 0.13, 'Omeprazole', 'The medicine that blocks the proton pump'],
+    ['A01b_ParietalCell_Cutaway', 0.42, 'Parietal cell', 'The stomach cell that makes acid. Its broad side faces the blood; its narrow side faces the stomach.'],
+    ['A02_Receptor_H2', 0.3, 'Receptor', 'A docking site on the cell surface. A signal binds to it and switches the cell on.'],
+    ['A03_ProtonPump_HK_ATPase', 0.34, 'Proton pump (H\u207a/K\u207a-ATPase)', 'The final step: it pumps H\u207a out of the cell to make acid.'],
+    ['A08_Hplus', 0.12, 'H\u207a (hydrogen ion)', 'What makes acid acidic. Always shown in orange.'],
+    ['CAPSULE', 0.2, 'Omeprazole', 'The medicine. It blocks the proton pump.'],
   ];
-  players.forEach(([n, size, name, line], i) => {
-    const pos = new THREE.Vector3((i - 2) * 0.33, 1.3, -1.3 - Math.abs(i - 2) * 0.03);   // one row in front: no turning the head
+  for (const [i, [n, size, name, line]] of players.entries()) {
+    card(`GETTING STARTED  \u00b7  5 of 7  \u00b7  Key player ${i + 1} of ${players.length}`, 'Meet the key players. You will see each of them in the lesson.');
+    const pos = new THREE.Vector3(0, 1.32, -1.2);
     let o; if (n === 'CAPSULE') { o = makeCapsule(size, size * 0.2); P.add(o); spawned.push(o); o.rotation.z = 0.6; } else o = sized(n, size, P);
-    setWorldPos(o, pos);
+    setWorldPos(o, pos); o.scale.multiplyScalar(0.01); const s1 = o.scale.x * 100; go(scaleTo(o, s1, S(0.5)));
     const sp = (dt) => { o.rotation.y += 0.3 * dt; }; sp.temp = true; updaters.add(sp);
-    const c = panel(0.3, 0.135, (g, W, H) => { roundRect(g, 0, 0, W, H, 22, 'rgba(12,17,23,0.92)'); g.fillStyle = '#57e0d1'; g.font = `800 42px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, W / 2, 40); g.fillStyle = COL.ink; g.font = `600 31px ${UI_FONT}`; wrapText2(g, line, W / 2, 104, W - 36, 36); }, 700);
-    c.material.depthTest = false; c.renderOrder = 18; P.add(c); spawned.push(c); setWorldPos(c, pos.clone().add(new THREE.Vector3(0, -0.21, 0.02))); c.lookAt(wpos(camera)); shown.push(o, c);
-  });
-  await step(0);
-  shown.forEach((o) => { o.visible = false; });
-  card('GETTING STARTED  ·  6 of 6', 'Raise your left hand for Back, Replay and Subtitles. Pull the trigger to continue. Ready?');
+    const c = panel(0.62, 0.17, (g, W, H) => { roundRect(g, 0, 0, W, H, 26, 'rgba(12,17,23,0.94)'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#57e0d1'; g.font = `800 52px ${UI_FONT}`; g.fillText(name, W / 2, 52); g.fillStyle = COL.ink; g.font = `600 38px ${UI_FONT}`; wrapText2(g, line, W / 2, 140, W - 70, 46); }, 1300);
+    c.material.depthTest = false; c.renderOrder = 18; P.add(c); spawned.push(c); setWorldPos(c, new THREE.Vector3(0, 1.02, -1.12)); c.lookAt(wpos(camera));
+    await step(0, i < players.length - 1 ? 'NEXT  \u203a' : 'CONTINUE  \u203a');
+    o.visible = false; c.visible = false; updaters.delete(sp);
+  }
+  // the plan: what will happen, so nothing comes as a surprise
+  card('GETTING STARTED  \u00b7  6 of 7', 'This is what you will do in the lesson.');
+  const plan = panel(0.86, 0.5, (g, W, H) => {
+    roundRect(g, 0, 0, W, H, 30, 'rgba(12,17,23,0.95)'); g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#57e0d1'; g.font = `800 36px ${UI_FONT}`; g.fillText('YOUR LESSON, STEP BY STEP', 56, 58);
+    const st = ['Meet a patient with heartburn (GERD)', 'Go inside his stomach to the cell that makes acid', 'See the 3 signals that switch the cell on', 'Watch the cell make acid', 'Choose a medicine and follow it through the body', 'See how omeprazole blocks the pump'];
+    g.font = `600 40px ${UI_FONT}`; st.forEach((t, i) => { g.fillStyle = '#57e0d1'; g.fillText(String(i + 1), 60, 130 + i * 62); g.fillStyle = COL.ink; g.fillText(t, 110, 130 + i * 62); });
+    g.fillStyle = '#9aa6af'; g.font = `500 32px ${UI_FONT}`; g.fillText('Short questions along the way. Take your time: continue when you are ready.', 56, H - 44);
+  }, 1500);
+  plan.material.depthTest = false; plan.renderOrder = 18; P.add(plan); spawned.push(plan); setWorldPos(plan, new THREE.Vector3(0, 1.3, -1.2)); plan.lookAt(wpos(camera));
+  await step(0, 'GOT IT  \u203a');
+  plan.visible = false;
+  card('GETTING STARTED  \u00b7  7 of 7', 'Raise your left hand for Back, Replay and Subtitles. Pull the trigger to continue. Ready?');
   await step(0);
 }
 // chapter title + progress at the start of each scene (fades away by itself)
@@ -1679,7 +1703,7 @@ async function S08choice() {
   // he takes it: one capsule leaves the pack for the patient (with water, before breakfast, swallowed whole)
   const cap = makeCapsule(0.024, 0.0045); stages.clinic.add(cap); spawned.push(cap);
   setWorldPos(cap, wpos(C.items[2]).add(new THREE.Vector3(0, 0.08, 0)));
-  const mouth = (() => { const hp = wpos(clinicPatient || stages.clinic), f = hp.clone().multiplyScalar(-1); f.y = 0; f.normalize(); return hp.add(f.multiplyScalar(0.1)).add(new THREE.Vector3(0, 0.06, 0)); })();
+  const mouth = (() => { const hp = wpos(clinicPatient || stages.clinic), f = hp.clone().multiplyScalar(-1); f.y = 0; f.normalize(); return hp.add(f.multiplyScalar(0.11)).add(new THREE.Vector3(0, 0.028, 0)); })();   // the lips (the head joint sits at jaw level)
   pin(cap, 'Omeprazole 20 mg capsule', { parent: stages.clinic, dy: 0.08, w: 0.28, follow: true });
   go((async () => {
     await movePath(cap, [wpos(cap), wpos(cap).add(new THREE.Vector3(0, 0.25, -0.2)), mouth.clone().add(new THREE.Vector3(0, 0.05, 0.25)), mouth], S(3.5));
@@ -2234,16 +2258,16 @@ async function S10() {
   setCaption(new THREE.Vector3(0, 1.98, -1.45), 0.9);
   await fadeIn();
   const light = (r) => { casc.lit[r] = CASCADE[r].steps.length - 1; strip.userData.redraw(); };
-  await play('S10', {
-    0.3: () => { light(0); },
-    2.0: () => { light(1); },
-    3.6: () => { light(2); },
-    9.1: () => { casc.end = true; strip.userData.redraw(); },
-    16.4: () => { casc.blocked = true; strip.userData.redraw(); },
-    24.0: () => { for (const c of stages.cards.children) { c.visible = true; c.scale.setScalar(0.01); go(scaleTo(c, 1, S(0.6))); } },
-  });
+  // said slowly, one idea at a time, with a pause after each
+  await play('S10s1', { 0.3: () => light(0), 2.0: () => light(1), 3.6: () => light(2) });
   await wait(S(1.5));
+  await play('S10s2'); await wait(S(1.2));
+  await play('S10s3', { 0.3: () => { casc.end = true; strip.userData.redraw(); } }); await wait(S(2.2));
+  await play('S10s4', { 0.1: () => { casc.blocked = true; strip.userData.redraw(); } }); await wait(S(2.2));
+  await play('S10s5', { 0.1: () => { for (const c of stages.cards.children) { c.visible = true; c.scale.setScalar(0.01); go(scaleTo(c, 1, S(0.6))); } } });
+  await wait(S(2.0));
   if (mode === 'full') { for (const c of stages.cards.children) c.visible = false; strip.visible = false; await recap('S10', 'FINISH  \u203a'); }
+  await play('S10s6'); await wait(S(1.0));
 }
 async function S11() {
   showStage('credits'); await fadeIn();
