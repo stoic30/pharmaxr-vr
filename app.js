@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.10.1 · 30 Nov 2026';
+const VERSION = 'v0.11 · 2 Dec 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -850,6 +850,46 @@ async function step(showcasePause = 0.6, label = 'CONTINUE  \u203a') {
   try { while (!pressed) await wait(0.1); } finally { contBtn.visible = false; waitingContinue = false; pressed = false; }
 }
 // ---------- quick checks: one short question at a key moment, a friendly answer, then on (learner-paced)
+// ---------- key points: after each part (full lesson only), the main facts stay on screen until the learner continues
+const KP = {
+  S02: ['The lower oesophageal sphincter (LES) is a band of muscle in the wall where the oesophagus meets the stomach.', 'Normally it stays closed and keeps acid in the stomach.', 'In GERD it relaxes when it should not, so acid flows back up and burns.'],
+  S03: ['Acid is made in gastric glands in the stomach wall.', 'Parietal cells in these glands secrete the acid.', 'Chief cells, in the same glands, make pepsinogen.'],
+  S04: ['At rest, the proton pumps are stored inside the cell, in tubulovesicles.', 'The secretory canaliculus is a channel that opens towards the stomach.'],
+  S05: ['Histamine \u2192 H2 receptor \u2192 Gs \u2192 adenylyl cyclase \u2192 cAMP \u2192 PKA', 'Acetylcholine (M3) and gastrin (CCK2) \u2192 Gq \u2192 phospholipase C \u2192 calcium (and PKC)', 'Three signals, two messengers: cAMP and calcium.'],
+  S06: ['When the cell is switched on, tubulovesicles move to the secretory canaliculus and fuse with its membrane.', 'This puts the proton pumps in place, ready to secrete acid.'],
+  S07: ['Carbonic anhydrase: CO\u2082 + H\u2082O \u2192 H\u207a + HCO\u2083\u207b', 'HCO\u2083\u207b leaves into the blood in exchange for Cl\u207b.', 'The proton pump (H\u207a/K\u207a-ATPase) uses ATP to move H\u207a out into the canaliculus and K\u207a into the cell.', 'Cl\u207b follows into the canaliculus: H\u207a + Cl\u207b = hydrochloric acid.'],
+  S08choice: ['Omeprazole is a proton pump inhibitor (PPI).', 'It blocks the final step of acid secretion: the proton pump.'],
+  S08journey: ['Omeprazole is destroyed by acid, so each granule has an enteric coating.', 'The coating survives the stomach and dissolves in the small intestine, where the drug is absorbed.', 'It then travels in the blood to the parietal cell.'],
+  S08: ['Omeprazole is a prodrug. In the acidic secretory canaliculus it is trapped and turned into its active form (a sulfenamide).', 'The active form makes a covalent (permanent) bond with cysteine on the proton pump.', 'Signals still arrive, but blocked pumps cannot secrete acid.'],
+  S08daily: ['The block cannot be undone: acid stays low until the cell makes new pumps.', 'So one dose a day works, even though the drug leaves the blood in about an hour.', 'It blocks only working pumps, so take it 30 to 60 minutes before the first meal of the day.'],
+  S08better: ['Take one capsule 30 to 60 minutes before breakfast.', 'Swallow it whole with water. Do not crush or chew it: the coating protects the drug from acid.', 'The full effect builds up over a few days.'],
+  S09: ['An H2 blocker stops only the histamine route.', 'Acetylcholine and gastrin still drive acid through calcium.', 'Omeprazole blocks the pump itself, the final step that every route shares.'],
+  S10: ['GERD: the LES lets stomach acid flow back up.', 'Parietal cells make acid. Three signals switch them on: histamine (cAMP), acetylcholine and gastrin (calcium).', 'Tubulovesicles fuse with the canaliculus. The proton pump moves H\u207a out and K\u207a in.', 'Enteric-coated omeprazole is absorbed in the small intestine and reaches the parietal cell in the blood.', 'In the acidic canaliculus it becomes active and binds the pump permanently (covalent bond to cysteine).', 'New pumps are needed to recover, so one dose a day, 30 to 60 minutes before breakfast.'],
+};
+const KP_TITLE = { S02: 'Reflux', S03: 'Where acid is made', S04: 'The parietal cell', S05: 'Three signals', S06: 'The cell switches on', S07: 'Making acid', S08choice: 'The medicine', S08journey: 'The drug\u2019s journey', S08: 'Omeprazole at work', S08daily: 'Why once a day', S08better: 'Pharmacist\u2019s advice to the patient', S09: 'H2 blocker vs omeprazole', S10: 'What you learned' };
+async function recap(key, label = 'CONTINUE  \u203a') {
+  if (mode !== 'full' || !KP[key]) { await step(0.3, label); return; }
+  const lines = KP[key], W = 1500, padX = 56, lh = 50, maxW = W - padX * 2 - 40;
+  const mc = document.createElement('canvas').getContext('2d'); mc.font = `600 40px ${UI_FONT}`;
+  const wrap = (t) => { const out = []; let line = ''; for (const w of t.split(' ')) { const s = line ? line + ' ' + w : w; if (mc.measureText(s).width > maxW && line) { out.push(line); line = w; } else line = s; } out.push(line); return out; };
+  const wrapped = lines.map(wrap), nLines = wrapped.reduce((a, l) => a + l.length, 0);
+  const Hpx = 150 + nLines * lh + (lines.length - 1) * 22 + 40, wm = 0.92, hm = wm * Hpx / W;
+  const p = panel(wm, hm, (g, Wc, Hc) => {
+    roundRect(g, 0, 0, Wc, Hc, 36, 'rgba(12,17,23,0.96)'); g.strokeStyle = 'rgba(87,224,209,0.65)'; g.lineWidth = 5; g.beginPath(); g.roundRect(3, 3, Wc - 6, Hc - 6, 34); g.stroke();
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#57e0d1'; g.font = `800 30px ${UI_FONT}`; g.fillText('KEY POINTS', padX, 56);
+    g.fillStyle = COL.ink; g.font = `800 44px ${UI_FONT}`; g.fillText(KP_TITLE[key] || '', padX, 104);
+    let y = 160 + lh / 2; g.font = `600 40px ${UI_FONT}`;
+    wrapped.forEach((ls) => { g.fillStyle = '#57e0d1'; g.beginPath(); g.arc(padX + 10, y, 8, 0, Math.PI * 2); g.fill(); g.fillStyle = COL.ink; ls.forEach((l) => { g.fillText(l, padX + 40, y); y += lh; }); y += 22; });
+  }, W);
+  p.material.depthTest = false; p.renderOrder = 22;
+  const head = wpos(camera), f = new THREE.Vector3(0, 0, -1).applyQuaternion(wquat(camera)); f.y = 0; if (f.lengthSq() < 1e-3) f.set(0, 0, -1); f.normalize();
+  const c = head.clone().add(f.clone().multiplyScalar(1.05)); c.y = head.y - 0.02 + Math.max(0, hm / 2 - 0.25);
+  p.position.copy(c); p.lookAt(head); scene.add(p); spawned.push(p);
+  p.scale.setScalar(0.01); go(scaleTo(p, 1, S(0.35)));
+  const prevCap = capAnchor; capAnchor = { pos: c.clone().add(new THREE.Vector3(0, -hm / 2 + 0.06, 0)).add(f.clone().multiplyScalar(0.02)), w: 0.86 };
+  try { await step(0.3, label); } finally { capAnchor = prevCap; p.visible = false; }
+}
 async function ask(qText, opts, correct, why, at = new THREE.Vector3(0, 1.42, -1.05)) {
   if (mode !== 'full') return;
   const G = new THREE.Group(); scene.add(G); spawned.push(G);
@@ -968,7 +1008,7 @@ async function S07full() {
   await say('S07-N03', 0.3);
   await say('S07-N04', 0.8);
   await say('S07-N05', 0.4);
-  if (mode === 'full') await step(0.3, 'BACK TO THE PATIENT  \u203a'); else await wait(S(3));
+  if (mode === 'full') await recap('S07', 'BACK TO THE PATIENT  \u203a'); else await wait(S(3));
 }
 
 
@@ -1102,7 +1142,7 @@ async function S02() {
     await say('L02-N02', 0.4, { 0.2: () => { G.band.material.opacity = 0.92; glowPulse([G.band], 3); }, 3.4: () => pin(G.bandC, 'Surgery: a later option', { parent: P, dy: -0.12, dx: 0.2, w: 0.3, group: 'r1' }) });
     await say('L02-N03', 0.6, { 3.4: () => go(tween(S(3), (k) => setAcidColour(k))), 4.2: () => pin(G.stomachC, 'Far less acidic', { parent: P, dy: 0.06, dx: -0.2, w: 0.22, group: 'r1' }) });
   }
-  await step(0.3, 'WHERE IS THE ACID MADE?  \u203a');
+  await recap('S02', 'WHERE IS THE ACID MADE?  \u203a');
 }
 async function S03() {
   showStage('torso'); const B = bodyRef; setCaption(new THREE.Vector3(0, 1.78, -1.0), 0.8);
@@ -1124,7 +1164,7 @@ async function S03() {
   halo.visible = false;
   await both2(play('S03b'), (async () => { await zoomInto(wpos(chosen), G, stages.cutaway, 3.4); mapLevel(3); VIEW.stage = stages.cutaway; setCaption(new THREE.Vector3(0, 1.92, -1.4), 0.85); })());
   await wait(S(0.8));
-  await step(0.3, 'SHOW ME INSIDE  \u203a');
+  await recap('S03', 'SHOW ME INSIDE  \u203a');
 }
 const both2 = (...ps) => Promise.all(ps);
 async function S04() {
@@ -1162,7 +1202,7 @@ async function S04() {
   const bridge = labelPanel('Next: the same cell, opened out flat', 0.46, 'rgba(43,184,168,0.92)'); bridge.position.set(0, 1.72, -1.3); scene.add(bridge); spawned.push(bridge);
   await wait(S(1.2));
   await wait(S(1.0));
-  await step(0.3, 'SHOW ME THE SIGNALS  \u203a');
+  await recap('S04', 'SHOW ME THE SIGNALS  \u203a');
 }
 // S05 (full lesson): the three signals — one step at a time, each with its own pause. Every signal moves forward, from the
 // blood side towards the canaliculus. The narration is split into step-sized pieces so nothing is rushed (segmenting).
@@ -1282,7 +1322,7 @@ async function S05() {
   if (mode === 'full') await say('L05-N09', 0.5, { 0.1: () => { focus('places'); casc.cur = [0, 7]; strip.userData.redraw(); }, 3.6: () => { if (pka) glowPulse([...camp, pka], 3); }, 8.1: () => { casc.cur = [1, 8]; strip.userData.redraw(); if (pkc) glowPulse([...cas, pkc], 3); } });
   focus('places'); casc.cur = null; casc.end = true; strip.userData.redraw();
   await ask('Which messenger does the H2 receptor use?', ['cAMP (via Gs and adenylyl cyclase)', 'Calcium (via Gq and PLC)', 'DAG only'], 0, 'H2 \u2192 Gs \u2192 adenylyl cyclase \u2192 cAMP \u2192 PKA. The M3 and CCK2 receptors use Gq \u2192 PLC \u2192 calcium.');
-  await step(0.3, 'NEXT: THE CELL SWITCHES ON  \u203a');
+  await recap('S05', 'NEXT: THE CELL SWITCHES ON  \u203a');
 }
 
 
@@ -1617,7 +1657,7 @@ async function S08choice() {
   })());
   await say('L08-N03', 0.6);
   await wait(S(4));
-  await step(0.3, 'FOLLOW THE CAPSULE  \u203a');
+  await recap('S08choice', 'FOLLOW THE CAPSULE  \u203a');
 }
 // ---- the drug's journey through the body
 // ---- the drug's journey (realistic route): swallowed → stomach (coated granules resist acid) → small intestine (absorbed through the villi)
@@ -1808,7 +1848,7 @@ async function S08journey() {
   await frameTo(P, T.localToWorld(J.wall.clone()), 9, 3.0, TA);
   await n5;
   await ask('Why does each omeprazole granule have an enteric coating?', ['So stomach acid cannot destroy the drug before it is absorbed', 'So it acts faster inside the stomach', 'So it cannot enter the blood'], 0, 'Omeprazole is broken down by acid. The coating survives the stomach and dissolves in the less acidic small intestine, where the drug is absorbed.');
-  await step(0.3, 'WATCH IT WORK  \u203a');
+  await recap('S08journey', 'WATCH IT WORK  \u203a');
 }
 
 // ---- why once a day works (L11) — in the active cell
@@ -1858,8 +1898,8 @@ async function S08daily() {
   })());
   await say('L11-N02', 0.6);
   await wait(S(3));
-  await ask('Why is omeprazole taken about 30 minutes before breakfast?', ['It only blocks pumps that are working, and a meal switches pumps on', 'Food destroys the drug', 'It needs food to be absorbed'], 0, 'Taken before the meal, the drug is in the blood just as the meal switches the pumps on, so it can block them.');
-  await step(0.3, 'SEE THE PATIENT  \u203a');
+  await ask('Why is omeprazole taken 30 to 60 minutes before breakfast?', ['It only blocks pumps that are working, and a meal switches pumps on', 'Food destroys the drug', 'It needs food to be absorbed'], 0, 'Taken before the meal, the drug is in the blood just as the meal switches the pumps on, so it can block them.');
+  await recap('S08daily', 'SEE THE PATIENT  \u203a');
 }
 // ---- back to the patient (L12)
 async function S08better() {
@@ -1870,7 +1910,7 @@ async function S08better() {
   later.visible = false;
   await say('L12-N01', 0.5);
   await say('L12-P03', 0.6);
-  await step(0.3, 'YOUR TURN  \u203a');
+  await recap('S08better', 'YOUR TURN  \u203a');
 }
 
 // ------------------------------------------------------------------ scenes (timed to Sodeeq's recorded narration)
@@ -1968,7 +2008,7 @@ async function S06() {
   go(cellOverview(2.6)); await wait(S(2.6));
   pin(pumps[2], 'Proton pumps (H\u207a/K\u207a-ATPase) in place', { dy: 0.2, w: 0.4, group: 'pumps' }); focus('places', 'pumps');
   await wait(S(1.8));
-  await step(0.2);
+  if (mode === 'full') await recap('S06', 'MAKING ACID  \u203a'); else await step(0.2);
 }
 async function fuseSac(sac, sock, pump, delay, travel = 2.2) {
   await wait(S(delay));
@@ -2122,7 +2162,7 @@ async function S08() {
   });
   await wait(S(1.5));
   await ask('Where is omeprazole turned into its active form?', ['In the acidic secretory canaliculus', 'In the blood', 'In the liver'], 0, 'It collects where the acid is: in the canaliculus it is converted to the active sulfenamide, right next to the pumps it blocks.');
-  await step(0.3, 'WHY ONCE A DAY?  \u203a');
+  await recap('S08', 'WHY ONCE A DAY?  \u203a');
 }
 async function S09() {
   showStage('cell'); setActive(); lightRoutes(); gauge.visible = true; setAcid(0.85, true); tag.visible = true;
@@ -2147,7 +2187,7 @@ async function S09() {
   focus('places', 'Ca');                                               // the calcium route is still working
   await play('S09_N03');
   await wait(S(1.5));
-  await step(0.3);
+  await recap('S09', 'SUMMARY  \u203a');
 }
 async function S10() {
   // summary, shown as well as said: all three routes run into one pump; omeprazole blocks the pump while the signals stay on
@@ -2165,6 +2205,7 @@ async function S10() {
     24.0: () => { for (const c of stages.cards.children) { c.visible = true; c.scale.setScalar(0.01); go(scaleTo(c, 1, S(0.6))); } },
   });
   await wait(S(1.5));
+  if (mode === 'full') { for (const c of stages.cards.children) c.visible = false; strip.visible = false; await recap('S10', 'FINISH  \u203a'); }
 }
 async function S11() {
   showStage('credits'); await fadeIn();
@@ -2230,7 +2271,7 @@ updaters.add((dt) => {
   const target = head.clone().add(f.clone().multiplyScalar(1.2)).add(left.multiplyScalar(0.62)).add(new THREE.Vector3(0, -0.66, 0));
   navBar.position.lerp(target, 1 - Math.exp(-2 * dt)); navBar.lookAt(head.x, navBar.position.y + 0.25, head.z);
 });
-window.PXR = { scene, stages, THREE, resetDemo, ask: (...a) => ask(...a), hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; }, choose: (i) => { answer = i; }, audio: () => currentAudio && { t: currentAudio.currentTime, paused: currentAudio.paused, muted: currentAudio.muted, src: currentAudio.src.split('/').pop() }, PT, pose: (n) => pose(n) };
+window.PXR = { scene, stages, THREE, resetDemo, ask: (...a) => ask(...a), recap: (k) => recap(k), hostSkip, setMode: (m) => { mode = m; }, press: () => press(), jump: (i) => { cleanWorld(); run(i); }, setSpeed: (s) => { speed = s; }, look: (p, y = 0) => { pitch = p; yaw = y; }, choose: (i) => { answer = i; }, audio: () => currentAudio && { t: currentAudio.currentTime, paused: currentAudio.paused, muted: currentAudio.muted, src: currentAudio.src.split('/').pop() }, PT, pose: (n) => pose(n) };
 
 // ------------------------------------------------------------------ input: XR controllers + mouse/keyboard
 const raycaster = new THREE.Raycaster();
