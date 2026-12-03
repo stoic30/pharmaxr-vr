@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const VERSION = 'v0.13 · 2 Dec 2026';
+const VERSION = 'v0.14 · 3 Dec 2026';
 const CANCEL = Symbol('cancel');
 
 // ------------------------------------------------------------------ narration (verbatim, Module 1 Build Guide)
@@ -894,11 +894,15 @@ const KP = {
   S08daily: ['The block cannot be undone: acid stays low until the cell makes new pumps.', 'So one dose a day works, even though the drug leaves the blood in about an hour.', 'It blocks only working pumps, so take it 30 to 60 minutes before the first meal of the day.'],
   S08better: ['Take one capsule 30 to 60 minutes before breakfast.', 'Swallow it whole with water. Do not crush or chew it: the coating protects the drug from acid.', 'The full effect builds up over a few days.'],
   S09: ['An H2 blocker stops only the histamine route.', 'Acetylcholine and gastrin still drive acid through calcium.', 'Omeprazole blocks the pump itself, the final step that every route shares.'],
+  PREVIEW: ['The full lesson takes about 25 minutes, at the learner\u2019s own pace, with narration and subtitles.',
+    'It covers: GERD and the LES; the gastric gland and parietal cell; the three signals (H2 and cAMP; M3, CCK2 and calcium); pump activation; how acid is made; choosing a medicine; omeprazole\u2019s journey; activation and irreversible block; once-daily dosing; advice to the patient.',
+    'Short questions and key-point summaries along the way.',
+    'Built from a survey of 417 students. First pilot with students: December 2026. Expert review and a full study come next.'],
   S10: ['GERD: the LES lets stomach acid flow back up.', 'Parietal cells make acid. Three signals switch them on: histamine (cAMP), acetylcholine and gastrin (calcium).', 'Tubulovesicles fuse with the canaliculus. The proton pump moves H\u207a out and K\u207a in.', 'Enteric-coated omeprazole is absorbed in the small intestine and reaches the parietal cell in the blood.', 'In the acidic canaliculus it becomes active and binds the pump permanently (covalent bond to cysteine).', 'New pumps are needed to recover, so one dose a day, 30 to 60 minutes before breakfast.'],
 };
-const KP_TITLE = { S02: 'Reflux', S03: 'Where acid is made', S04: 'The parietal cell', S05: 'Three signals', S06: 'The cell switches on', S07: 'Making acid', S08choice: 'The medicine', S08journey: 'The drug\u2019s journey', S08: 'Omeprazole at work', S08daily: 'Why once a day', S08better: 'Pharmacist\u2019s advice to the patient', S09: 'H2 blocker vs omeprazole', S10: 'What you learned' };
-async function recap(key, label = 'CONTINUE  \u203a') {
-  if (mode !== 'full' || !KP[key]) { await step(0.3, label); return; }
+const KP_TITLE = { S02: 'Reflux', S03: 'Where acid is made', S04: 'The parietal cell', S05: 'Three signals', S06: 'The cell switches on', S07: 'Making acid', S08choice: 'The medicine', S08journey: 'The drug\u2019s journey', S08: 'Omeprazole at work', S08daily: 'Why once a day', S08better: 'Pharmacist\u2019s advice to the patient', S09: 'H2 blocker vs omeprazole', S10: 'What you learned', PREVIEW: 'This was a 3-minute preview' };
+async function recap(key, label = 'CONTINUE  \u203a', showFor = 0) {
+  if ((mode !== 'full' && !showFor) || !KP[key]) { await step(0.3, label); return; }
   const lines = KP[key], W = 1500, padX = 56, lh = 50, maxW = W - padX * 2 - 40;
   const mc = document.createElement('canvas').getContext('2d'); mc.font = `600 40px ${UI_FONT}`;
   const wrap = (t) => { const out = []; let line = ''; for (const w of t.split(' ')) { const s = line ? line + ' ' + w : w; if (mc.measureText(s).width > maxW && line) { out.push(line); line = w; } else line = s; } out.push(line); return out; };
@@ -907,7 +911,7 @@ async function recap(key, label = 'CONTINUE  \u203a') {
   const p = panel(wm, hm, (g, Wc, Hc) => {
     roundRect(g, 0, 0, Wc, Hc, 36, 'rgba(12,17,23,0.96)'); g.strokeStyle = 'rgba(87,224,209,0.65)'; g.lineWidth = 5; g.beginPath(); g.roundRect(3, 3, Wc - 6, Hc - 6, 34); g.stroke();
     g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillStyle = '#57e0d1'; g.font = `800 30px ${UI_FONT}`; g.fillText('KEY POINTS', padX, 56);
+    g.fillStyle = '#57e0d1'; g.font = `800 30px ${UI_FONT}`; g.fillText(key === 'PREVIEW' ? 'PHARMAXR \u00b7 MODULE 1' : 'KEY POINTS', padX, 56);
     g.fillStyle = COL.ink; g.font = `800 44px ${UI_FONT}`; g.fillText(KP_TITLE[key] || '', padX, 104);
     let y = 160 + lh / 2; g.font = `600 40px ${UI_FONT}`;
     wrapped.forEach((ls) => { g.fillStyle = '#57e0d1'; g.beginPath(); g.arc(padX + 10, y, 8, 0, Math.PI * 2); g.fill(); g.fillStyle = COL.ink; ls.forEach((l) => { g.fillText(l, padX + 40, y); y += lh; }); y += 22; });
@@ -918,7 +922,7 @@ async function recap(key, label = 'CONTINUE  \u203a') {
   p.position.copy(c); p.lookAt(head); scene.add(p); spawned.push(p);
   p.scale.setScalar(0.01); go(scaleTo(p, 1, S(0.35)));
   const prevCap = capAnchor; capAnchor = { pos: c.clone().add(new THREE.Vector3(0, -hm / 2 + 0.06, 0)).add(f.clone().multiplyScalar(0.02)), w: 0.86 };
-  try { await step(0.3, label); } finally { capAnchor = prevCap; p.visible = false; }
+  try { await step(showFor || 0.3, label); } finally { capAnchor = prevCap; p.visible = false; }
 }
 async function ask(qText, opts, correct, why, at = new THREE.Vector3(0, 1.42, -1.05)) {
   if (mode !== 'full') return;
@@ -2267,6 +2271,7 @@ async function S10() {
   await play('S10s5', { 0.1: () => { for (const c of stages.cards.children) { c.visible = true; c.scale.setScalar(0.01); go(scaleTo(c, 1, S(0.6))); } } });
   await wait(S(2.0));
   if (mode === 'full') { for (const c of stages.cards.children) c.visible = false; strip.visible = false; await recap('S10', 'FINISH  \u203a'); }
+  if (mode !== 'full') { const cs = stages.cards.children.filter((c) => c.visible); cs.forEach((c) => (c.visible = false)); strip.visible = false; await recap('PREVIEW', 'CONTINUE  \u203a', 12); cs.forEach((c) => (c.visible = true)); strip.visible = true; }
   await play('S10s6'); await wait(S(1.0));
 }
 async function S11() {
